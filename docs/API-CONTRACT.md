@@ -17,6 +17,7 @@ Status: Proposed contract for review. Paths are versioned under `/v1`. All endpo
 ## 2. Response shape
 
 Success:
+
 ```json
 {
   "data": {},
@@ -25,6 +26,7 @@ Success:
 ```
 
 Paginated success:
+
 ```json
 {
   "data": [],
@@ -33,6 +35,7 @@ Paginated success:
 ```
 
 Error:
+
 ```json
 {
   "error": {
@@ -48,30 +51,30 @@ Never return stack traces, database keys, internal exception messages or secrets
 
 ## 3. Endpoint catalogue
 
-| Method | Path | Purpose | Access |
-|---|---|---|---|
-| GET | `/v1/me` | Current profile and memberships | Authenticated |
-| PATCH | `/v1/me` | Update allowed profile fields | Authenticated self |
-| POST | `/v1/organisations` | Submit organisation for approval | Authenticated |
-| GET | `/v1/organisations/{orgId}` | Read organisation | Member / platform admin |
-| POST | `/v1/organisations/{orgId}/members` | Invite/add member | Org admin, approved org |
-| GET | `/v1/donations` | List caller's or permitted centre donations | Donor / centre staff / admin |
-| POST | `/v1/donations` | Create donation pledge | Donor |
-| GET | `/v1/donations/{donationId}` | Donation details/history | Owner / assigned centre / admin |
-| POST | `/v1/donations/{donationId}/receive` | Record physical receipt | Centre staff |
-| POST | `/v1/donations/{donationId}/verify` | Verify quantity and condition | Centre staff |
-| GET | `/v1/centres/{centreId}/inventory` | Read stock balances | Centre staff / permitted admin |
-| POST | `/v1/requests` | Create shelter request | Shelter staff |
-| GET | `/v1/requests` | List permitted shelter requests | Shelter staff / centre staff / admin |
-| GET | `/v1/requests/{requestId}` | Request details and allocations | Owner / assigned centre / admin |
-| POST | `/v1/requests/{requestId}/approve` | Approve request | Authorised reviewer |
-| POST | `/v1/requests/{requestId}/allocations` | Reserve stock against request | Centre staff / platform admin |
-| GET | `/v1/tasks` | List open or assigned delivery tasks | Volunteer / admin |
-| POST | `/v1/tasks/{taskId}/claim` | Claim task | Active volunteer |
-| POST | `/v1/tasks/{taskId}/status` | Advance delivery state | Assigned volunteer / admin |
-| POST | `/v1/tasks/{taskId}/receipt` | Record shelter receipt | Shelter staff / authorised admin |
-| POST | `/v1/uploads/presign` | Create short-lived upload URL | Authenticated, scoped |
-| GET | `/v1/admin/audit-events` | Search audit events | Platform admin |
+| Method | Path                                   | Purpose                                     | Access                               |
+| ------ | -------------------------------------- | ------------------------------------------- | ------------------------------------ |
+| GET    | `/v1/me`                               | Current profile and memberships             | Authenticated                        |
+| PATCH  | `/v1/me`                               | Update allowed profile fields               | Authenticated self                   |
+| POST   | `/v1/organisations`                    | Submit organisation for approval            | Authenticated                        |
+| GET    | `/v1/organisations/{orgId}`            | Read organisation                           | Member / platform admin              |
+| POST   | `/v1/organisations/{orgId}/members`    | Invite/add member                           | Org admin, approved org              |
+| GET    | `/v1/donations`                        | List caller's or permitted centre donations | Donor / centre staff / admin         |
+| POST   | `/v1/donations`                        | Create donation pledge                      | Donor                                |
+| GET    | `/v1/donations/{donationId}`           | Donation details/history                    | Owner / assigned centre / admin      |
+| POST   | `/v1/donations/{donationId}/receive`   | Record physical receipt                     | Centre staff                         |
+| POST   | `/v1/donations/{donationId}/verify`    | Verify quantity and condition               | Centre staff                         |
+| GET    | `/v1/centres/{centreId}/inventory`     | Read stock balances                         | Centre staff / permitted admin       |
+| POST   | `/v1/requests`                         | Create shelter request                      | Shelter staff                        |
+| GET    | `/v1/requests`                         | List permitted shelter requests             | Shelter staff / centre staff / admin |
+| GET    | `/v1/requests/{requestId}`             | Request details and allocations             | Owner / assigned centre / admin      |
+| POST   | `/v1/requests/{requestId}/approve`     | Approve request                             | Authorised reviewer                  |
+| POST   | `/v1/requests/{requestId}/allocations` | Reserve stock against request               | Centre staff / platform admin        |
+| GET    | `/v1/tasks`                            | List open or assigned delivery tasks        | Volunteer / admin                    |
+| POST   | `/v1/tasks/{taskId}/claim`             | Claim task                                  | Active volunteer                     |
+| POST   | `/v1/tasks/{taskId}/status`            | Advance delivery state                      | Assigned volunteer / admin           |
+| POST   | `/v1/tasks/{taskId}/receipt`           | Record shelter receipt                      | Shelter staff / authorised admin     |
+| POST   | `/v1/uploads/presign`                  | Create short-lived upload URL               | Authenticated, scoped                |
+| GET    | `/v1/admin/audit-events`               | Search audit events                         | Platform admin                       |
 
 This is an MVP catalogue, not a promise that every endpoint must be implemented in the first demo. Avoid generic arbitrary status-update endpoints.
 
@@ -151,17 +154,17 @@ Only allow the next valid state transition, and only the assigned volunteer or a
 
 ## 5. Standard error codes
 
-| HTTP | Code | Meaning |
-|---|---|---|
-| 400 | `VALIDATION_ERROR` | Invalid body/query/path |
-| 401 | `UNAUTHENTICATED` | Missing/invalid token |
-| 403 | `FORBIDDEN` | Actor lacks permission |
-| 404 | `NOT_FOUND` | Resource not found or intentionally concealed |
-| 409 | `CONFLICT` | Invalid state, version conflict, duplicate claim |
-| 409 | `INSUFFICIENT_STOCK` | Available quantity is too low |
-| 413 | `PAYLOAD_TOO_LARGE` | Upload/request too large |
-| 429 | `RATE_LIMITED` | Rate limit exceeded |
-| 500 | `INTERNAL_ERROR` | Unexpected server failure |
+| HTTP | Code                 | Meaning                                          |
+| ---- | -------------------- | ------------------------------------------------ |
+| 400  | `VALIDATION_ERROR`   | Invalid body/query/path                          |
+| 401  | `UNAUTHENTICATED`    | Missing/invalid token                            |
+| 403  | `FORBIDDEN`          | Actor lacks permission                           |
+| 404  | `NOT_FOUND`          | Resource not found or intentionally concealed    |
+| 409  | `CONFLICT`           | Invalid state, version conflict, duplicate claim |
+| 409  | `INSUFFICIENT_STOCK` | Available quantity is too low                    |
+| 413  | `PAYLOAD_TOO_LARGE`  | Upload/request too large                         |
+| 429  | `RATE_LIMITED`       | Rate limit exceeded                              |
+| 500  | `INTERNAL_ERROR`     | Unexpected server failure                        |
 
 ## 6. Contract and implementation rules
 
