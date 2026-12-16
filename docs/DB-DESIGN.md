@@ -17,40 +17,41 @@ Status: Proposed design for review. Do not provision production resources from t
 
 Table: `BlanketRun`
 
-| Attribute | Purpose |
-|---|---|
-| `PK` | Partition key (string) |
-| `SK` | Sort key (string) |
-| `GSI1PK`, `GSI1SK` | Primary list/query index |
-| `GSI2PK`, `GSI2SK` | Secondary lookup index |
-| `entityType` | Entity discriminator |
-| `version` | Optimistic concurrency version |
-| `createdAt`, `updatedAt` | UTC timestamps |
+| Attribute                | Purpose                        |
+| ------------------------ | ------------------------------ |
+| `PK`                     | Partition key (string)         |
+| `SK`                     | Sort key (string)              |
+| `GSI1PK`, `GSI1SK`       | Primary list/query index       |
+| `GSI2PK`, `GSI2SK`       | Secondary lookup index         |
+| `entityType`             | Entity discriminator           |
+| `version`                | Optimistic concurrency version |
+| `createdAt`, `updatedAt` | UTC timestamps                 |
 
 Use only the GSI attributes needed by a record; omit unused attributes.
 
 ### Core records
 
-| Entity | PK | SK | Notes |
-|---|---|---|---|
-| User profile | `USER#<userId>` | `PROFILE` | Cognito subject is the stable user ID |
-| Organisation | `ORG#<orgId>` | `PROFILE` | Includes type and approval status |
-| Membership | `USER#<userId>` | `ORG#<orgId>` | Role and membership status |
-| Donation | `DONATION#<donationId>` | `META` | Donor, item type, expected quantity, status |
-| Donation event | `DONATION#<donationId>` | `EVENT#<timestamp>#<eventId>` | Append-only history |
-| Centre stock balance | `CENTRE#<centreId>` | `STOCK#<itemType>#<condition>` | available, reserved, delivered quantities |
-| Stock ledger entry | `STOCK#<centreId>#<itemType>#<condition>` | `ENTRY#<timestamp>#<entryId>` | Receipt, reservation, release, delivery, adjustment |
-| Shelter request | `REQUEST#<requestId>` | `META` | Shelter, item type, quantity, urgency, status |
-| Allocation | `REQUEST#<requestId>` | `ALLOCATION#<allocationId>` | Reserved quantity and source centre |
-| Delivery task | `TASK#<taskId>` | `META` | Allocation, volunteer, delivery status |
-| Audit event | `AUDIT#<entityType>#<entityId>` | `EVENT#<timestamp>#<eventId>` | Actor, action, result, correlation ID |
-| Idempotency record | `IDEMPOTENCY#<scope>#<key>` | `RECORD` | Request hash, result reference, expiry |
+| Entity               | PK                                        | SK                             | Notes                                               |
+| -------------------- | ----------------------------------------- | ------------------------------ | --------------------------------------------------- |
+| User profile         | `USER#<userId>`                           | `PROFILE`                      | Cognito subject is the stable user ID               |
+| Organisation         | `ORG#<orgId>`                             | `PROFILE`                      | Includes type and approval status                   |
+| Membership           | `USER#<userId>`                           | `ORG#<orgId>`                  | Role and membership status                          |
+| Donation             | `DONATION#<donationId>`                   | `META`                         | Donor, item type, expected quantity, status         |
+| Donation event       | `DONATION#<donationId>`                   | `EVENT#<timestamp>#<eventId>`  | Append-only history                                 |
+| Centre stock balance | `CENTRE#<centreId>`                       | `STOCK#<itemType>#<condition>` | available, reserved, delivered quantities           |
+| Stock ledger entry   | `STOCK#<centreId>#<itemType>#<condition>` | `ENTRY#<timestamp>#<entryId>`  | Receipt, reservation, release, delivery, adjustment |
+| Shelter request      | `REQUEST#<requestId>`                     | `META`                         | Shelter, item type, quantity, urgency, status       |
+| Allocation           | `REQUEST#<requestId>`                     | `ALLOCATION#<allocationId>`    | Reserved quantity and source centre                 |
+| Delivery task        | `TASK#<taskId>`                           | `META`                         | Allocation, volunteer, delivery status              |
+| Audit event          | `AUDIT#<entityType>#<entityId>`           | `EVENT#<timestamp>#<eventId>`  | Actor, action, result, correlation ID               |
+| Idempotency record   | `IDEMPOTENCY#<scope>#<key>`               | `RECORD`                       | Request hash, result reference, expiry              |
 
 ## 3. Indexes
 
 ### GSI1 — status and time
 
 Use for operational queues:
+
 - Donations: `GSI1PK=DONATION#STATUS#<status>`, `GSI1SK=<createdAt>#<donationId>`
 - Requests: `GSI1PK=REQUEST#STATUS#<status>`, `GSI1SK=<urgencyRank>#<createdAt>#<requestId>`
 - Tasks: `GSI1PK=TASK#STATUS#<status>`, `GSI1SK=<createdAt>#<taskId>`
@@ -58,6 +59,7 @@ Use for operational queues:
 ### GSI2 — organisation/user lookup
 
 Use only where needed:
+
 - Organisation-owned records: `GSI2PK=ORG#<orgId>`, `GSI2SK=<entityType>#<createdAt>#<entityId>`
 - Volunteer tasks: `GSI2PK=VOLUNTEER#<userId>`, `GSI2SK=<status>#<createdAt>#<taskId>`
 
@@ -66,6 +68,7 @@ Do not overload an index with incompatible sort-order requirements. If a query n
 ## 4. Inventory invariants
 
 For each centre + item type + condition:
+
 - `availableQty >= 0`
 - `reservedQty >= 0`
 - `deliveredQty >= 0`
@@ -74,6 +77,7 @@ For each centre + item type + condition:
 - Rejected or pending donations never increase stock.
 
 A reservation must be one DynamoDB `TransactWriteItems` operation:
+
 1. Update stock balance with condition `availableQty >= requestedQty` and expected version.
 2. Create allocation record with a unique allocation ID and a condition that it does not already exist.
 3. Create stock ledger reservation entry.
@@ -87,15 +91,18 @@ On delivery confirmation, conditionally move the quantity from reserved to deliv
 ## 5. State machines
 
 ### Donation
+
 `PENDING_VERIFICATION -> RECEIVED -> VERIFIED -> AVAILABLE`
 Terminal/exception states: `REJECTED`, `CANCELLED`.
 A donation may be partially allocated at the stock-balance level; do not infer donation status solely from one allocation.
 
 ### Shelter request
+
 `SUBMITTED -> UNDER_REVIEW -> APPROVED -> PARTIALLY_ALLOCATED -> FULLY_ALLOCATED`
 Other outcomes: `REJECTED`, `CANCELLED`, `FULFILLED` (after receipt confirmation).
 
 ### Delivery task
+
 `OPEN -> CLAIMED -> PICKED_UP -> IN_TRANSIT -> DELIVERED`
 Exception outcomes: `CANCELLED`, `FAILED`, `RETURNED`.
 Every transition checks actor permission, current status and version.

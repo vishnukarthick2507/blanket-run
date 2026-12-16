@@ -10,7 +10,9 @@
     "format:check": "prettier --check .",
     "format": "prettier --write .",
     "typecheck": "pnpm -r --if-present typecheck",
-    "test": "pnpm -r --if-present test"
+    "test": "pnpm -r --if-present test",
+    "build": "pnpm -r --if-present build",
+    "dev": "pnpm --filter @blanket-run/web dev"
   },
   "devDependencies": {
     "prettier": "^3.5.0",
