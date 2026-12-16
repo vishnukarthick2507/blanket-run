@@ -99,7 +99,7 @@ The backend derives `donorUserId` from the Cognito token. It must not accept don
 ```json
 {
   "verifiedQuantity": 96,
-  "condition": "NEW",
+  "condition": "GOOD",
   "decision": "ACCEPT",
   "notes": "Four items rejected due to damage"
 }
@@ -128,7 +128,7 @@ The backend derives the shelter organisation from the authenticated user's activ
 {
   "centreId": "centre_abc",
   "itemType": "BLANKET",
-  "condition": "NEW",
+  "condition": "GOOD",
   "quantity": 30
 }
 ```
