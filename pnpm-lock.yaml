@@ -80,6 +80,10 @@ importers:
         version: 5.9.3
 
   services/functions:
+    dependencies:
+      "@blanket-run/shared":
+        specifier: workspace:^
+        version: link:../../packages/shared
     devDependencies:
       "@types/aws-lambda":
         specifier: ^8.10.147

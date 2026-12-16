@@ -11,5 +11,8 @@
     "@types/aws-lambda": "^8.10.147",
     "typescript": "^5.8.0",
     "vitest": "^3.2.4"
+  },
+  "dependencies": {
+    "@blanket-run/shared": "workspace:^"
   }
 }

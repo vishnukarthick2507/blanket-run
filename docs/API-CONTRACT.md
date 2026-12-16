@@ -86,7 +86,7 @@ This is an MVP catalogue, not a promise that every endpoint must be implemented 
 {
   "itemType": "BLANKET",
   "quantity": 100,
-  "condition": "GOOD",
+  "condition": "NEW",
   "preferredCentreId": "centre_abc",
   "notes": "Clean and packed"
 }
@@ -99,7 +99,7 @@ The backend derives `donorUserId` from the Cognito token. It must not accept don
 ```json
 {
   "verifiedQuantity": 96,
-  "condition": "GOOD",
+  "condition": "NEW",
   "decision": "ACCEPT",
   "notes": "Four items rejected due to damage"
 }
@@ -128,7 +128,7 @@ The backend derives the shelter organisation from the authenticated user's activ
 {
   "centreId": "centre_abc",
   "itemType": "BLANKET",
-  "condition": "GOOD",
+  "condition": "NEW",
   "quantity": 30
 }
 ```
