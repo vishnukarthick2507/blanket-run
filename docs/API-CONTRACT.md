@@ -86,7 +86,7 @@ This is an MVP catalogue, not a promise that every endpoint must be implemented 
 {
   "itemType": "BLANKET",
   "quantity": 100,
-  "condition": "GOOD",
+  "condition": "NEW",
   "preferredCentreId": "centre_abc",
   "notes": "Clean and packed"
 }
