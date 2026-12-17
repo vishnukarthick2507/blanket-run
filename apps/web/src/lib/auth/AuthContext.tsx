@@ -1,0 +1,130 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { ApiError } from "@/lib/api/client";
+import { notImplementedMessage } from "@/lib/api/proposed-endpoints";
+import { DEMO_ACCOUNTS } from "@/lib/auth/demo-accounts";
+import {
+  clearStoredSession,
+  readStoredSession,
+  writeStoredSession,
+  type StoredSession,
+} from "@/lib/auth/storage";
+import { resolveDataSource } from "@/lib/data";
+import { mockStore } from "@/lib/data/mock/store";
+import type { DataSource } from "@/lib/data/provider";
+
+interface AuthContextValue {
+  session: StoredSession | null;
+  ready: boolean;
+  source: DataSource;
+  signIn: (email: string, password: string) => Promise<StoredSession>;
+  signOut: () => void;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+function applyMockActor(session: StoredSession | null): void {
+  if (resolveDataSource() !== "mock") return;
+  mockStore.setActor(
+    session
+      ? {
+          userId: session.userId,
+          name: session.name,
+          email: session.email,
+          role: session.role,
+          ...(session.orgId ? { orgId: session.orgId } : {}),
+          ...(session.centreId ? { centreId: session.centreId } : {}),
+          ...(session.centreName ? { centreName: session.centreName } : {}),
+          ...(session.shelterId ? { shelterId: session.shelterId } : {}),
+          ...(session.shelterName ? { shelterName: session.shelterName } : {}),
+        }
+      : null,
+  );
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<StoredSession | null>(null);
+  const [ready, setReady] = useState(false);
+  const source = resolveDataSource();
+
+  useEffect(() => {
+    const stored = readStoredSession();
+    setSession(stored);
+    applyMockActor(stored);
+    setReady(true);
+  }, []);
+
+  const signIn = useCallback(
+    async (email: string, password: string): Promise<StoredSession> => {
+      if (source === "api") {
+        // Cognito sign-in is not part of the /v1 API contract. The API-mode
+        // session must be set by the Cognito integration when it lands.
+        throw new ApiError({
+          code: "NOT_IMPLEMENTED",
+          message: notImplementedMessage("authSession"),
+          status: 501,
+        });
+      }
+      const normalised = email.trim().toLowerCase();
+      const account = DEMO_ACCOUNTS.find(
+        (candidate) =>
+          candidate.email === normalised && candidate.password === password,
+      );
+      if (!account) {
+        throw new ApiError({
+          code: "UNAUTHENTICATED",
+          message:
+            "Email or password is not correct. Use one of the demo accounts listed below.",
+          status: 401,
+        });
+      }
+      const next: StoredSession = {
+        token: `demo-session-${account.role.toLowerCase()}`,
+        userId: `user-demo-${account.role.toLowerCase()}`,
+        name: account.name,
+        email: account.email,
+        role: account.role,
+        ...(account.orgId ? { orgId: account.orgId } : {}),
+        ...(account.centreId ? { centreId: account.centreId } : {}),
+        ...(account.centreName ? { centreName: account.centreName } : {}),
+        ...(account.shelterId ? { shelterId: account.shelterId } : {}),
+        ...(account.shelterName ? { shelterName: account.shelterName } : {}),
+      };
+      writeStoredSession(next);
+      applyMockActor(next);
+      setSession(next);
+      return next;
+    },
+    [source],
+  );
+
+  const signOut = useCallback(() => {
+    clearStoredSession();
+    applyMockActor(null);
+    setSession(null);
+  }, []);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({ session, ready, source, signIn, signOut }),
+    [session, ready, source, signIn, signOut],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error("useAuth must be used inside AuthProvider.");
+  }
+  return context;
+}

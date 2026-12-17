@@ -13,7 +13,7 @@ Blankets and jackets donated by individuals must move reliably through physical 
 - **VOLUNTEER:** claim eligible delivery tasks and record progress.
 - **PLATFORM_ADMIN:** approve organisations and manage platform-wide configuration.
 
-Roles are enforced on the server. Registration does not automatically approve an organisation or grant privileged roles.
+Roles are enforced on the server. Public registration never grants privileged roles or selects `PLATFORM_ADMIN`; organisations are reviewed and approved separately. Centre staff must be assigned to an approved centre, shelter staff must belong to an approved shelter, and `NGO_ADMIN` accounts do not automatically receive centre verification or inventory privileges.
 
 ## MVP
 
@@ -34,17 +34,18 @@ Payments, fundraising, cash donations, checkout, e-commerce, route optimisation,
 ## Business rules
 
 - Stock is unavailable until physically received and verified.
-- Unverified/rejected donations never increase available stock.
+- Verification records received, verified and rejected quantities separately. `verifiedQuantity + rejectedQuantity = receivedQuantity`; only the accepted, non-damaged verified quantity increases available stock. Zero verified adds no stock; damaged goods never become usable stock.
 - Available stock cannot become negative.
 - Reservation and task-claim operations use conditional/transactional writes.
 - Retries with the same idempotency key cannot duplicate important writes.
-- Delivery completes only after volunteer drop-off and shelter receipt confirmation.
+- Delivery follows `OPEN -> CLAIMED -> PICKED_UP -> IN_TRANSIT -> AWAITING_RECEIPT_CONFIRMATION -> COMPLETED`. Only an eligible volunteer can claim an unclaimed task, only the assigned volunteer can update it, and only shelter receipt confirmation can complete it.
+- Shelter staff confirm received, missing and damaged quantities. Missing or damaged goods never return to available stock without physical return and centre verification.
 - Quantity changes are auditable ledger events, not silent overwrites.
 - Every record is scoped to an authorised user and organisation.
 
 ## Demo acceptance scenario
 
-A donor submits 100 blankets; a centre verifies 100. Three shelters request 40, 30, and 50. The system allocates 40 + 30 + 30 = 100 and leaves 20 unfilled. Volunteers claim distinct tasks, complete delivery, and shelters confirm receipt. Expected: 100 verified, no negative stock, no duplicate allocation, complete audit trail.
+A donor pledges 100 blankets. Inventory remains unchanged until the centre records physical receipt of 100 and verifies 85 accepted and 15 rejected. Inventory increases by exactly 85. Three shelters request 40, 30, and 50. The system allocates 40 + 30 + 15 = 85, leaving 35 of the 50-unit request unfilled. Volunteers claim distinct tasks, hand over deliveries, and shelters confirm receipt (including short or damaged receipts). Expected: 85 accepted stock only, no negative inventory, no duplicate allocation, no double claim, and a complete audit trail.
 
 ## Failure cases
 

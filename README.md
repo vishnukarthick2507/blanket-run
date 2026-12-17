@@ -6,13 +6,13 @@ A donation coordination platform connecting donors, collection centres, shelters
 
 ## Product flow
 
-1. Donor submits a donation.
-2. Collection-centre staff physically receive and verify items.
-3. Verified quantities become available inventory.
-4. Shelters submit item requests.
-5. The platform proposes allocations against available stock.
-6. Volunteers claim delivery tasks.
-7. Shelters confirm receipt; all transitions are auditable.
+1. Donor submits a donation pledge.
+2. Collection-centre staff physically receive and inspect the items, recording accepted and rejected quantities separately.
+3. Only the accepted, non-damaged verified quantity becomes available inventory.
+4. Shelters submit item requests for review and approval.
+5. The centre reserves available stock against approved requests.
+6. Volunteers claim distinct delivery tasks and record pickup and handover.
+7. Shelters confirm received, missing and damaged quantities; all transitions are auditable.
 
 ## Stack
 
