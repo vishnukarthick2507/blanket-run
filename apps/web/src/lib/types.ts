@@ -105,9 +105,23 @@ export interface DonationEvent {
   createdAt: string;
 }
 
+export interface EvidenceRecord {
+  evidenceId: string;
+  purpose: "DONATION_EVIDENCE" | "DELIVERY_EVIDENCE" | "RETURN_EVIDENCE";
+  objectKey: string;
+  resourceType: "DONATION" | "TASK";
+  resourceId: string;
+  uploadedBy: string;
+  contentType: string;
+  sizeBytes: number;
+  status: "UPLOADED";
+  createdAt: string;
+}
+
 export interface DonationDetail {
   donation: Donation;
   events: DonationEvent[];
+  evidence?: EvidenceRecord[];
 }
 
 export interface InventoryBalance {
