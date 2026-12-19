@@ -35,7 +35,9 @@ import type {
   ShelterRequest as ShelterRequestDto,
   TaskQuery,
   DeliveryTask,
+  EvidenceRecord,
   UserProfile,
+  UserSummary,
 } from "@/lib/types";
 
 /**
@@ -69,7 +71,7 @@ export function createEndpoints(client: ApiClient) {
       input: OrganisationMemberInviteInput,
     ) =>
       client.requestData<unknown>(
-        `/v1/organisations/${encodeURIComponent(orgId)}/members`,
+        `/v1/admin/organisations/${encodeURIComponent(orgId)}/memberships`,
         { method: "POST", body: input, idempotencyKey: createIdempotencyKey() },
       ),
 
@@ -92,9 +94,11 @@ export function createEndpoints(client: ApiClient) {
       }),
 
     getDonation: (donationId: string) =>
-      client.requestData<Donation & { events?: DonationDetail["events"] }>(
-        `/v1/donations/${encodeURIComponent(donationId)}`,
-      ),
+      client.requestData<{
+        donation: Donation;
+        events?: DonationDetail["events"];
+        evidence?: DonationDetail["evidence"];
+      }>(`/v1/donations/${encodeURIComponent(donationId)}`),
 
     receiveDonation: (
       donationId: string,
@@ -125,6 +129,30 @@ export function createEndpoints(client: ApiClient) {
     getInventory: (centreId: string) =>
       client.requestData<InventoryBalance[]>(
         `/v1/centres/${encodeURIComponent(centreId)}/inventory`,
+      ),
+
+    adjustInventory: (
+      centreId: string,
+      input: {
+        itemType: "BLANKET" | "JACKET";
+        condition: "GOOD" | "USABLE" | "DAMAGED";
+        quantityDelta: number;
+        reason: string;
+      },
+      idempotencyKey: string,
+    ) =>
+      client.requestData<unknown>(
+        `/v1/centres/${encodeURIComponent(centreId)}/inventory/adjustments`,
+        { method: "POST", body: input, idempotencyKey },
+      ),
+
+    listLedger: (
+      centreId: string,
+      query: { pageSize?: number; nextToken?: string } = {},
+    ) =>
+      client.request<Array<Record<string, any>>>(
+        `/v1/centres/${encodeURIComponent(centreId)}/inventory/ledger`,
+        { query: { pageSize: query.pageSize, nextToken: query.nextToken } },
       ),
 
     listRequests: (query: RequestQuery = {}) =>
@@ -231,6 +259,11 @@ export function createEndpoints(client: ApiClient) {
         { method: "POST", body: input, idempotencyKey },
       ),
 
+    getTask: (taskId: string) =>
+      client.requestData<DeliveryTask>(
+        `/v1/tasks/${encodeURIComponent(taskId)}`,
+      ),
+
     listOrganisationMemberships: (orgId: string) =>
       client.requestData<MembershipRecord[]>(
         `/v1/admin/organisations/${encodeURIComponent(orgId)}/memberships`,
@@ -280,14 +313,18 @@ export function createEndpoints(client: ApiClient) {
       ),
 
     presignUpload: (input: {
-      purpose: string;
-      contentType: string;
+      purpose: "DONATION_EVIDENCE" | "DELIVERY_EVIDENCE" | "RETURN_EVIDENCE";
+      contentType:
+        "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
       sizeBytes: number;
+      donationId?: string;
+      taskId?: string;
     }) =>
       client.requestData<{
         uploadUrl: string;
         objectKey: string;
         expiresAt: string;
+        requiredHeaders: Record<string, string>;
       }>("/v1/uploads/presign", { method: "POST", body: input }),
 
     listAuditEvents: (
@@ -306,6 +343,40 @@ export function createEndpoints(client: ApiClient) {
           nextToken: query.nextToken,
         },
       }),
+
+    listOrganisations: () =>
+      client.request<Organisation[]>("/v1/admin/organisations"),
+
+    reviewOrganisation: (
+      orgId: string,
+      input: { decision: "APPROVE" | "REJECT"; reason: string },
+    ) =>
+      client.requestData<Organisation>(
+        `/v1/admin/organisations/${encodeURIComponent(orgId)}/review`,
+        { method: "POST", body: input, idempotencyKey: createIdempotencyKey() },
+      ),
+
+    listUsers: () => client.request<UserSummary[]>("/v1/admin/users"),
+
+    confirmUpload: (input: {
+      purpose: "DONATION_EVIDENCE" | "DELIVERY_EVIDENCE" | "RETURN_EVIDENCE";
+      objectKey: string;
+      contentType:
+        "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
+      sizeBytes: number;
+      donationId?: string;
+      taskId?: string;
+    }) =>
+      client.requestData<EvidenceRecord>("/v1/uploads/confirm", {
+        method: "POST",
+        body: input,
+      }),
+
+    getEvidenceUrl: (evidenceId: string) =>
+      client.requestData<{
+        url: string;
+        expiresAt: string;
+      }>(`/v1/evidence/${encodeURIComponent(evidenceId)}/url`),
   };
 }
 

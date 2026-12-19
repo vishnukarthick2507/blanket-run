@@ -241,7 +241,7 @@ export function createHttpProvider(client: ApiClient): DataProvider {
     async confirmUpload(input) {
       return api.confirmUpload(input);
     },
-    async getEvidenceUrl(evidenceId) {
+    async getEvidenceUrl(evidenceId: string) {
       return api.getEvidenceUrl(evidenceId);
     },
   };

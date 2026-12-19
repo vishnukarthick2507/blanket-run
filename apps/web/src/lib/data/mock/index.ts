@@ -346,6 +346,32 @@ export function createMockProvider(): DataProvider {
     async submitContact(input: ContactMessageInput): Promise<void> {
       mockStore.submitContact(input);
     },
+
+    async presignUpload() {
+      throw new ApiError({
+        code: "NOT_IMPLEMENTED",
+        message:
+          "Evidence uploads need the real API. This preview uses demo data and does not upload files.",
+        status: 501,
+      });
+    },
+    async confirmUpload() {
+      throw new ApiError({
+        code: "NOT_IMPLEMENTED",
+        message:
+          "Evidence uploads need the real API. This preview uses demo data and does not upload files.",
+        status: 501,
+      });
+    },
+    async getEvidenceUrl(evidenceId: string) {
+      void evidenceId;
+      throw new ApiError({
+        code: "NOT_IMPLEMENTED",
+        message:
+          "Evidence viewing needs the real API. This preview uses demo data.",
+        status: 501,
+      });
+    },
   };
 }
 

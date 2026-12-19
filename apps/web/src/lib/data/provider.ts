@@ -161,6 +161,30 @@ export interface DataProvider {
   ): Promise<MembershipRecord>;
 
   submitContact(input: ContactMessageInput): Promise<void>;
+
+  presignUpload(input: {
+    purpose: "DONATION_EVIDENCE" | "DELIVERY_EVIDENCE" | "RETURN_EVIDENCE";
+    contentType: "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
+    sizeBytes: number;
+    donationId?: string;
+    taskId?: string;
+  }): Promise<{
+    uploadUrl: string;
+    objectKey: string;
+    expiresAt: string;
+    requiredHeaders: Record<string, string>;
+  }>;
+  confirmUpload(input: {
+    purpose: "DONATION_EVIDENCE" | "DELIVERY_EVIDENCE" | "RETURN_EVIDENCE";
+    objectKey: string;
+    contentType: "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
+    sizeBytes: number;
+    donationId?: string;
+    taskId?: string;
+  }): Promise<import("@/lib/types").EvidenceRecord>;
+  getEvidenceUrl(
+    evidenceId: string,
+  ): Promise<{ url: string; expiresAt: string }>;
 }
 
 export interface CentreOption {
