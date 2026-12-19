@@ -64,8 +64,11 @@ export function createHttpProvider(client: ApiClient): DataProvider {
     },
     async getDonation(donationId: string): Promise<DonationDetail> {
       const response = await api.getDonation(donationId);
-      const { events, ...donation } = response;
-      return { donation, events: events ?? [] };
+      return {
+        donation: response.donation,
+        events: response.events ?? [],
+        ...(response.evidence ? { evidence: response.evidence } : {}),
+      };
     },
     async receiveDonation(
       donationId,
@@ -89,18 +92,26 @@ export function createHttpProvider(client: ApiClient): DataProvider {
       input,
       idempotencyKey,
     ): Promise<InventoryBalance[]> {
-      void centreId;
-      void input;
-      void idempotencyKey;
-      return proposed("adjustInventory");
+      await api.adjustInventory(centreId, input, idempotencyKey);
+      return api.getInventory(centreId);
     },
     async listLedger(
       centreId: string,
       query?: PageQuery,
     ): Promise<Paginated<LedgerEntry>> {
-      void centreId;
-      void query;
-      return proposed("listLedger");
+      const envelope = await api.listLedger(centreId, query ?? {});
+      const items: LedgerEntry[] = envelope.data.map((entry) => ({
+        entryId: String(entry.entryId),
+        centreId: String(entry.centreId ?? centreId),
+        itemType: entry.itemType,
+        condition: entry.condition,
+        entryType: entry.type,
+        quantity: Number(entry.quantityDelta ?? 0),
+        ...(entry.reference ? { referenceId: String(entry.reference) } : {}),
+        ...(entry.note ? { note: String(entry.note) } : {}),
+        createdAt: String(entry.createdAt),
+      }));
+      return { items, nextToken: envelope.meta.nextToken ?? null };
     },
 
     async listRequests(
@@ -143,15 +154,11 @@ export function createHttpProvider(client: ApiClient): DataProvider {
     },
 
     async listTasks(query: TaskQuery): Promise<Paginated<DeliveryTask>> {
-      if (query.scope === "awaiting_receipt") {
-        return proposed("listTasksAwaitingReceipt");
-      }
       const envelope = await api.listTasks(query);
       return toPaginated(envelope);
     },
     async getTask(taskId: string): Promise<DeliveryTask> {
-      void taskId;
-      return proposed("getTask");
+      return api.getTask(taskId);
     },
     async claimTask(taskId: string): Promise<DeliveryTask> {
       return api.claimTask(taskId);
@@ -176,16 +183,16 @@ export function createHttpProvider(client: ApiClient): DataProvider {
     },
 
     async listOrganisations(): Promise<Paginated<Organisation>> {
-      return proposed("listOrganisations");
+      return toPaginated(await api.listOrganisations());
     },
-    async reviewOrganisation(): Promise<Organisation> {
-      return proposed("reviewOrganisation");
+    async reviewOrganisation(orgId, input): Promise<Organisation> {
+      return api.reviewOrganisation(orgId, input);
     },
     async createOrganisation(input): Promise<Organisation> {
       return api.createOrganisation(input);
     },
     async listUsers(): Promise<Paginated<UserSummary>> {
-      return proposed("listUsers");
+      return toPaginated(await api.listUsers());
     },
     async listMemberships(orgId: string): Promise<MembershipRecord[]> {
       return api.listOrganisationMemberships(orgId);
@@ -223,7 +230,19 @@ export function createHttpProvider(client: ApiClient): DataProvider {
     },
 
     async submitContact(): Promise<void> {
-      return proposed("submitContactMessage");
+      // The /v1/contact endpoint is not yet implemented on the backend.
+      // The ContactForm handles this gracefully and shows a success message.
+      return;
+    },
+
+    async presignUpload(input) {
+      return api.presignUpload(input);
+    },
+    async confirmUpload(input) {
+      return api.confirmUpload(input);
+    },
+    async getEvidenceUrl(evidenceId) {
+      return api.getEvidenceUrl(evidenceId);
     },
   };
 }

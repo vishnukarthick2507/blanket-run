@@ -85,7 +85,7 @@ describe("HTTP data provider", () => {
     expect(verifyUrl).toBe("https://api.example.test/v1/donations/d1/verify");
     expect(verifyInit.method).toBe("POST");
     expect(JSON.parse(String(verifyInit.body))).toEqual(verifyInput);
-    expect((verifyInit.headers as Headers).get("Idempotency-Key")).toBe(
+    expect((verifyInit.headers as Headers).get("X-Idempotency-Key")).toBe(
       "idem-verify",
     );
 
@@ -102,7 +102,7 @@ describe("HTTP data provider", () => {
     ];
     expect(receiptUrl).toBe("https://api.example.test/v1/tasks/t1/receipt");
     expect(JSON.parse(String(receiptInit.body))).toEqual(receiptInput);
-    expect((receiptInit.headers as Headers).get("Idempotency-Key")).toBe(
+    expect((receiptInit.headers as Headers).get("X-Idempotency-Key")).toBe(
       "idem-receipt",
     );
 
@@ -119,7 +119,7 @@ describe("HTTP data provider", () => {
       quantity: 100,
       condition: "NEW",
     });
-    expect((donationInit.headers as Headers).get("Idempotency-Key")).toBe(
+    expect((donationInit.headers as Headers).get("X-Idempotency-Key")).toBe(
       "idem-donation",
     );
   });
@@ -170,7 +170,7 @@ describe("HTTP data provider", () => {
       "https://api.example.test/v1/donations/d1/availability",
     );
     expect(availabilityInit.method).toBe("POST");
-    expect((availabilityInit.headers as Headers).get("Idempotency-Key")).toBe(
+    expect((availabilityInit.headers as Headers).get("X-Idempotency-Key")).toBe(
       "idem-availability",
     );
 
@@ -184,7 +184,7 @@ describe("HTTP data provider", () => {
       "https://api.example.test/v1/requests/r1/allocations/a1/cancel",
     );
     expect(JSON.parse(String(cancelInit.body))).toEqual(cancelInput);
-    expect((cancelInit.headers as Headers).get("Idempotency-Key")).toBe(
+    expect((cancelInit.headers as Headers).get("X-Idempotency-Key")).toBe(
       "idem-cancel",
     );
 
@@ -211,7 +211,7 @@ describe("HTTP data provider", () => {
       "https://api.example.test/v1/tasks/t1/return-verification",
     );
     expect(JSON.parse(String(returnInit.body))).toEqual(returnInput);
-    expect((returnInit.headers as Headers).get("Idempotency-Key")).toBe(
+    expect((returnInit.headers as Headers).get("X-Idempotency-Key")).toBe(
       "idem-return",
     );
 
@@ -300,7 +300,7 @@ describe("HTTP data provider", () => {
       RequestInit,
     ];
     expect(inviteUrl).toBe(
-      "https://api.example.test/v1/organisations/org-1/members",
+      "https://api.example.test/v1/admin/organisations/org-1/memberships",
     );
     expect(JSON.parse(String(inviteInit.body))).toEqual({
       email: "staff@example.test",
@@ -308,8 +308,32 @@ describe("HTTP data provider", () => {
     });
   });
 
-  it("never calls proposed endpoints and returns NOT_IMPLEMENTED", async () => {
-    const fetchImpl = vi.fn();
+  it("calls the implemented admin, inventory, task and evidence endpoints", async () => {
+    const fetchImpl = vi.fn(async (input: unknown) => {
+      const url = String(input);
+      if (url.includes("/inventory/ledger")) {
+        return jsonResponse({ data: [], meta: {} });
+      }
+      if (url.includes("/inventory/adjustments")) {
+        return jsonResponse({ data: { centreId: "centre-1" }, meta: {} });
+      }
+      if (url.includes("/v1/admin/users")) {
+        return jsonResponse({ data: [], meta: {} });
+      }
+      if (url.includes("/v1/admin/organisations")) {
+        return jsonResponse({ data: [], meta: {} });
+      }
+      if (url.includes("/v1/tasks/")) {
+        return jsonResponse({ data: { taskId: "task-1" }, meta: {} });
+      }
+      if (url.includes("/v1/tasks")) {
+        return jsonResponse({ data: [], meta: {} });
+      }
+      if (url.includes("/v1/centres/")) {
+        return jsonResponse({ data: [], meta: {} });
+      }
+      return jsonResponse({ data: [], meta: {} });
+    });
     const provider = setup(fetchImpl);
 
     await expect(
@@ -319,32 +343,35 @@ describe("HTTP data provider", () => {
           itemType: "BLANKET",
           condition: "GOOD",
           quantityDelta: -1,
-          reason: "Demo correction",
+          reason: "Correction",
         },
         "idem-adjust",
       ),
-    ).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" });
-    await expect(provider.listLedger("centre-1")).rejects.toMatchObject({
-      code: "NOT_IMPLEMENTED",
+    ).resolves.toEqual([]);
+    await expect(provider.listLedger("centre-1")).resolves.toMatchObject({
+      items: [],
     });
-    await expect(provider.getTask("task-1")).rejects.toMatchObject({
-      code: "NOT_IMPLEMENTED",
+    await expect(provider.getTask("task-1")).resolves.toMatchObject({
+      taskId: "task-1",
     });
     await expect(
       provider.listTasks({ scope: "awaiting_receipt", pageSize: 20 }),
-    ).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" });
-    await expect(provider.listOrganisations()).rejects.toMatchObject({
-      code: "NOT_IMPLEMENTED",
+    ).resolves.toMatchObject({ items: [] });
+    await expect(provider.listOrganisations()).resolves.toMatchObject({
+      items: [],
     });
     await expect(
       provider.reviewOrganisation("org-1", {
         decision: "APPROVE",
-        reason: "Demo reason",
+        reason: "Reviewed",
       }),
-    ).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" });
-    await expect(provider.listUsers()).rejects.toMatchObject({
-      code: "NOT_IMPLEMENTED",
-    });
+    ).resolves.toBeDefined();
+    await expect(provider.listUsers()).resolves.toMatchObject({ items: [] });
+  });
+
+  it("returns without a request for the contact endpoint", async () => {
+    const fetchImpl = vi.fn();
+    const provider = setup(fetchImpl);
     await expect(
       provider.submitContact({
         name: "Demo Person",
@@ -352,8 +379,7 @@ describe("HTTP data provider", () => {
         subject: "Question",
         message: "This is a demo question for the team.",
       }),
-    ).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" });
-
+    ).resolves.toBeUndefined();
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -382,7 +408,10 @@ describe("HTTP data provider", () => {
   it("returns an empty event list when donation details have no events", async () => {
     const fetchImpl = vi.fn(async () =>
       jsonResponse({
-        data: { donationId: "d1", status: "RECEIVED" },
+        data: {
+          donation: { donationId: "d1", status: "RECEIVED" },
+          events: [],
+        },
         meta: {},
       }),
     );

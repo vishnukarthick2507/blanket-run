@@ -63,11 +63,10 @@ export default function AdminOverviewPage() {
         }
       />
 
-      {!isMockDataSource() ? (
+      {isMockDataSource() ? (
         <p className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
-          The admin list endpoints are proposed and await backend approval. In
-          API mode, this page shows the backend message for each missing
-          endpoint.
+          Demo mode: data shown is fictional and stored locally in your browser.
+          Sign in with a real account to view production data.
         </p>
       ) : null}
 

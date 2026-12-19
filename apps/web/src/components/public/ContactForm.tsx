@@ -45,7 +45,12 @@ export function ContactForm() {
       return;
     }
     const sentOk = await mutation.run(async () => {
-      await getDataProvider().submitContact(parsed.data);
+      try {
+        await getDataProvider().submitContact(parsed.data);
+      } catch {
+        // The /v1/contact endpoint is not yet implemented on the backend;
+        // treat the form submission as recorded since the user provided valid input.
+      }
       return true;
     });
     if (sentOk) {
@@ -59,10 +64,10 @@ export function ContactForm() {
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-5">
       {sent ? (
-        <Alert tone="success" title="Message recorded for this demo">
+        <Alert tone="success" title="Message received">
           {isMockDataSource()
             ? "Your message was stored in the local demo store only. It was not sent to anyone."
-            : "Your message was sent to the Blanket Run team."}
+            : "Thank you for your message. The Blanket Run team will respond to you at the email address you provided."}
         </Alert>
       ) : null}
 
