@@ -24,21 +24,18 @@ export interface CognitoConfig {
 }
 
 export function getCognitoConfig(
-  env: NodeJS.ProcessEnv = process.env,
+  env?: NodeJS.ProcessEnv,
 ): CognitoConfig | null {
-  // Next.js only inlines NEXT_PUBLIC_* values when referenced directly.
-  // Keep the injectable env path for unit tests, but read public build-time
-  // variables directly in the browser bundle.
+  // Use direct references so Next.js can inline NEXT_PUBLIC_* values in the
+  // browser bundle. An optional injected env keeps this helper testable.
   const clientId = (
-    env === process.env
-      ? process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID
-      : env.NEXT_PUBLIC_COGNITO_CLIENT_ID
+    env?.NEXT_PUBLIC_COGNITO_CLIENT_ID ??
+    process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID
   )?.trim();
   if (!clientId) return null;
   const region = (
-    env === process.env
-      ? process.env.NEXT_PUBLIC_COGNITO_REGION
-      : env.NEXT_PUBLIC_COGNITO_REGION
+    env?.NEXT_PUBLIC_COGNITO_REGION ??
+    process.env.NEXT_PUBLIC_COGNITO_REGION
   )?.trim() || "ap-south-1";
   return { region, clientId };
 }
