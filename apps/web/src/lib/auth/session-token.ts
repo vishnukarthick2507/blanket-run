@@ -7,7 +7,7 @@ import type { StoredSession } from "./storage";
  * matching the original route logic.
  */
 export function resolveCognitoConfig(
-  env: NodeJS.ProcessEnv,
+  env: NodeJS.ProcessEnv = process.env,
 ): { region: string; userPoolId: string; clientId: string } | null {
   const region =
     env.COGNITO_REGION?.trim() ||

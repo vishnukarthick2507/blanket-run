@@ -24,11 +24,21 @@ export interface CognitoConfig {
 }
 
 export function getCognitoConfig(
-  env: NodeJS.ProcessEnv = process.env,
+  env?: NodeJS.ProcessEnv,
 ): CognitoConfig | null {
-  const clientId = env.NEXT_PUBLIC_COGNITO_CLIENT_ID?.trim();
+  // Direct references to process.env.NEXT_PUBLIC_* are required for Next.js
+  // build-time inlining in client bundles. The `env` parameter is only used
+  // in tests.
+  const clientId = (
+    env?.NEXT_PUBLIC_COGNITO_CLIENT_ID ??
+    process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID
+  )?.trim();
   if (!clientId) return null;
-  const region = env.NEXT_PUBLIC_COGNITO_REGION?.trim() || "ap-south-1";
+  const region =
+    (
+      env?.NEXT_PUBLIC_COGNITO_REGION ??
+      process.env.NEXT_PUBLIC_COGNITO_REGION
+    )?.trim() || "ap-south-1";
   return { region, clientId };
 }
 

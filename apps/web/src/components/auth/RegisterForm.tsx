@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { SelectField, TextField } from "@/components/ui/Field";
+import { TextField } from "@/components/ui/Field";
 import { getErrorMessage, getFieldErrors } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/AuthContext";
 import {
@@ -18,21 +18,7 @@ import { ROLE_HOME } from "@/lib/domain/status";
 import { ROLE_LABELS } from "@/lib/domain/status";
 import type { Role } from "@/lib/types";
 
-type FieldErrors = Partial<
-  Record<"name" | "email" | "password" | "role" | "code", string>
->;
-
-const PUBLIC_ROLE_OPTIONS: Array<{ value: Role; label: string }> = [
-  { value: "DONOR", label: "Donor — pledge blankets and jackets" },
-  { value: "VOLUNTEER", label: "Volunteer — claim and deliver tasks" },
-];
-
-const STAFF_ROLES: Role[] = [
-  "SHELTER_STAFF",
-  "CENTRE_STAFF",
-  "NGO_ADMIN",
-  "PLATFORM_ADMIN",
-];
+type FieldErrors = Partial<Record<"name" | "email" | "password" | "code", string>>;
 
 export function RegisterForm() {
   const { signIn } = useAuth();
@@ -42,18 +28,12 @@ export function RegisterForm() {
     name: "",
     email: "",
     password: "",
-    role: "DONOR" as Role,
   });
   const [errors, setErrors] = useState<FieldErrors>({});
   const [phase, setPhase] = useState<"register" | "confirm">("register");
   const [confirmationCode, setConfirmationCode] = useState("");
   const [registeredEmail, setRegisteredEmail] = useState("");
-  const [registeredRole, setRegisteredRole] = useState<"DONOR" | "VOLUNTEER">(
-    "DONOR",
-  );
   const [busy, setBusy] = useState(false);
-
-  const isStaffRole = STAFF_ROLES.includes(values.role);
 
   const update = <K extends keyof typeof values>(
     field: K,
@@ -70,24 +50,12 @@ export function RegisterForm() {
       setErrors({ email: "Cognito is not configured for this environment." });
       return;
     }
-    if (values.role !== "DONOR" && values.role !== "VOLUNTEER") {
-      setErrors({
-        role: "Public registration only supports DONOR or VOLUNTEER roles.",
-      });
-      return;
-    }
 
     setBusy(true);
     try {
-      await cognitoSignUp(
-        values.email,
-        values.password,
-        values.name,
-        values.role,
-      );
+      await cognitoSignUp(values.email, values.password, values.name, "DONOR");
       setPhase("confirm");
       setRegisteredEmail(values.email);
-      setRegisteredRole(values.role === "VOLUNTEER" ? "VOLUNTEER" : "DONOR");
     } catch (err) {
       const fieldErrors = getFieldErrors(err);
       setErrors({
@@ -105,7 +73,7 @@ export function RegisterForm() {
     setBusy(true);
     try {
       await cognitoConfirmSignUp(registeredEmail, confirmationCode, {
-        requestedRole: registeredRole,
+        requestedRole: "DONOR",
       });
       const session = await signIn(registeredEmail, values.password);
       router.replace(ROLE_HOME[session.role]);
@@ -177,42 +145,8 @@ export function RegisterForm() {
           onChange={(e) => update("password", e.target.value)}
           error={errors.password}
         />
-        <SelectField
-          label="I want to join as"
-          name="role"
-          required
-          value={values.role}
-          onChange={(e) => update("role", e.target.value as Role)}
-          error={errors.role}
-        >
-          {PUBLIC_ROLE_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-          <option value="SHELTER_STAFF" disabled>
-            Shelter Staff (invitation required)
-          </option>
-          <option value="CENTRE_STAFF" disabled>
-            Centre Staff (invitation required)
-          </option>
-          <option value="NGO_ADMIN" disabled>
-            NGO Admin (invitation required)
-          </option>
-          <option value="PLATFORM_ADMIN" disabled>
-            Platform Admin (trusted process only)
-          </option>
-        </SelectField>
 
-        {isStaffRole ? (
-          <Alert tone="info" title="Staff registration requires invitation">
-            {values.role === "PLATFORM_ADMIN"
-              ? "Administrator accounts are created through a trusted administrative process."
-              : "Staff accounts require an invitation or administrator approval."}
-          </Alert>
-        ) : null}
-
-        <Button type="submit" disabled={busy || isStaffRole}>
+        <Button type="submit" disabled={busy}>
           {busy ? "Creating account…" : "Create account"}
         </Button>
       </form>

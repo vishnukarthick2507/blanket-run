@@ -28,7 +28,15 @@ export class UserService {
         updatedAt: now,
         version: 1,
       };
-      await this.users.upsert(profile);
+      try {
+        await this.users.upsert(profile);
+      } catch (err) {
+        // Race condition: another request created the profile first.
+        // Re-fetch and use the existing profile.
+        const existing = await this.users.get(principal.userId);
+        if (existing) profile = existing;
+        else throw err;
+      }
     }
     const memberships = await this.listMemberships(
       principal.userId,
@@ -39,20 +47,30 @@ export class UserService {
 
   async listMemberships(userId: string, email?: string) {
     const ids = [...new Set([userId, ...(email ? [email] : [])])];
-    const records = (
-      await Promise.all(ids.map((id) => this.memberships.listByUser(id)))
-    ).flat();
+    let records: Membership[] = [];
+    try {
+      records = (
+        await Promise.all(ids.map((id) => this.memberships.listByUser(id)))
+      ).flat();
+    } catch {
+      // Membership lookup failure should not break profile retrieval.
+      records = [];
+    }
     const unique = new Map<string, Membership>();
     for (const m of records) unique.set(`${m.userId}#${m.orgId}`, m);
     const values = [...unique.values()];
     const orgNames = new Map<string, string>();
     if (this.organisations) {
-      await Promise.all(
-        [...new Set(values.map((m) => m.orgId))].map(async (orgId) => {
-          const org = await this.organisations!.get(orgId);
-          if (org) orgNames.set(orgId, org.name);
-        }),
-      );
+      try {
+        await Promise.all(
+          [...new Set(values.map((m) => m.orgId))].map(async (orgId) => {
+            const org = await this.organisations!.get(orgId);
+            if (org) orgNames.set(orgId, org.name);
+          }),
+        );
+      } catch {
+        // Org lookup failure should not break profile retrieval.
+      }
     }
     return values.map((m) => ({
       orgId: m.orgId,
