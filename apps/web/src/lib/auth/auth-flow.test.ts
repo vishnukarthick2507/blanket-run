@@ -52,7 +52,8 @@ describe("Cognito registration flow", () => {
     ];
     const body = JSON.parse(String(init.body));
     expect(body.ClientId).toBe("client-123");
-    expect(body.Username).toBe("new@example.test");
+    expect(body.Username).toMatch(/^br-/);
+    expect(body.Username).not.toContain("@");
     expect(body.Password).toBe("Secret123");
     expect(body.UserAttributes).toContainEqual({
       Name: "email",
@@ -95,6 +96,22 @@ describe("Cognito registration flow", () => {
     expect(body.ClientId).toBe("client-123");
     expect(body.Username).toBe("new@example.test");
     expect(body.ConfirmationCode).toBe("123456");
+    expect(body.ClientMetadata).toEqual({ requestedRole: "DONOR" });
+  });
+
+  it("confirms sign-up with the requested self-service role", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({}));
+    await cognitoConfirmSignUp("new@example.test", "123456", {
+      env,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      requestedRole: "VOLUNTEER",
+    });
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    const body = JSON.parse(String(init.body));
+    expect(body.ClientMetadata).toEqual({ requestedRole: "VOLUNTEER" });
   });
 
   it("fails registration with invalid inputs", async () => {

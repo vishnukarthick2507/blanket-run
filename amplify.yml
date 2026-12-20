@@ -14,6 +14,7 @@ applications:
             - pnpm install --frozen-lockfile
         build:
           commands:
+            - env | grep -e NEXT_PUBLIC_ >> apps/web/.env.production
             - pnpm --filter @blanket-run/web build
       artifacts:
         baseDirectory: apps/web/.next

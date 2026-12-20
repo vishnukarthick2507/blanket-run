@@ -48,6 +48,9 @@ export function RegisterForm() {
   const [phase, setPhase] = useState<"register" | "confirm">("register");
   const [confirmationCode, setConfirmationCode] = useState("");
   const [registeredEmail, setRegisteredEmail] = useState("");
+  const [registeredRole, setRegisteredRole] = useState<"DONOR" | "VOLUNTEER">(
+    "DONOR",
+  );
   const [busy, setBusy] = useState(false);
 
   const isStaffRole = STAFF_ROLES.includes(values.role);
@@ -84,6 +87,7 @@ export function RegisterForm() {
       );
       setPhase("confirm");
       setRegisteredEmail(values.email);
+      setRegisteredRole(values.role === "VOLUNTEER" ? "VOLUNTEER" : "DONOR");
     } catch (err) {
       const fieldErrors = getFieldErrors(err);
       setErrors({
@@ -100,7 +104,9 @@ export function RegisterForm() {
     setErrors({});
     setBusy(true);
     try {
-      await cognitoConfirmSignUp(registeredEmail, confirmationCode);
+      await cognitoConfirmSignUp(registeredEmail, confirmationCode, {
+        requestedRole: registeredRole,
+      });
       const session = await signIn(registeredEmail, values.password);
       router.replace(ROLE_HOME[session.role]);
     } catch (err) {

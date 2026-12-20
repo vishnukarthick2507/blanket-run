@@ -28,7 +28,7 @@ interface AuthContextValue {
   ready: boolean;
   source: DataSource;
   signIn: (email: string, password: string) => Promise<StoredSession>;
-  signOut: () => void;
+  signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -150,11 +150,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [source],
   );
 
-  const signOut = useCallback(() => {
+  const signOut = useCallback(async () => {
+    if (source === "api") {
+      try {
+        await fetch("/api/auth/logout", { method: "POST" });
+      } catch {
+        // Always clear local state even if the server request fails.
+      }
+    }
     clearStoredSession();
     applyMockActor(null);
     setSession(null);
-  }, []);
+  }, [source]);
 
   const value = useMemo<AuthContextValue>(
     () => ({ session, ready, source, signIn, signOut }),

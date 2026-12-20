@@ -338,6 +338,14 @@ export async function cognitoSignOut(
   );
 }
 
+function createSignUpUsername(): string {
+  const random =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `br-${random}`;
+}
+
 export async function cognitoSignUp(
   email: string,
   password: string,
@@ -359,7 +367,9 @@ export async function cognitoSignUp(
     "SignUp",
     {
       ClientId: config.clientId,
-      Username: email,
+      // The pool uses email as an alias, so the Cognito username must not be
+      // in email format. Sign-in and recovery use the email alias.
+      Username: createSignUpUsername(),
       Password: password,
       UserAttributes: [
         { Name: "email", Value: email },
@@ -375,7 +385,9 @@ export async function cognitoSignUp(
 export async function cognitoConfirmSignUp(
   email: string,
   code: string,
-  options: RequestOptions = {},
+  options: RequestOptions & {
+    requestedRole?: "DONOR" | "VOLUNTEER";
+  } = {},
 ): Promise<void> {
   const config = getCognitoConfig(options.env);
   if (!config) {
@@ -393,6 +405,9 @@ export async function cognitoConfirmSignUp(
       ClientId: config.clientId,
       Username: email,
       ConfirmationCode: code,
+      ClientMetadata: {
+        requestedRole: options.requestedRole ?? "DONOR",
+      },
     },
     options.fetchImpl ?? fetch,
     "Confirmation code is invalid or expired.",
