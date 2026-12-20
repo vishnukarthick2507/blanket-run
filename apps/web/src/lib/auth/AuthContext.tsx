@@ -9,9 +9,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
+
 import { ApiError } from "@/lib/api/client";
 import { notImplementedMessage } from "@/lib/api/proposed-endpoints";
-import { DEMO_ACCOUNTS } from "@/lib/auth/demo-accounts";
+import { DEMO_ACCOUNT_SAFE } from "@/lib/auth/demo-accounts";
 import {
   clearStoredSession,
   readStoredSession,
@@ -66,38 +67,80 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (email: string, password: string): Promise<StoredSession> => {
       if (source === "api") {
-        // Cognito sign-in is not part of the /v1 API contract. The API-mode
-        // session must be set by the Cognito integration when it lands.
-        throw new ApiError({
-          code: "NOT_IMPLEMENTED",
-          message: notImplementedMessage("authSession"),
-          status: 501,
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ email: email.trim(), password }),
         });
+        if (!res.ok) {
+          const data = (await res.json().catch(() => ({}))) as {
+            message?: string;
+          };
+          throw new ApiError({
+            code: "UNAUTHENTICATED",
+            message: data.message ?? "Email or password is not correct.",
+            status: res.status,
+          });
+        }
+        const data = (await res.json()) as {
+          userId: string;
+          name: string;
+          email: string;
+          role: StoredSession["role"];
+          orgId?: string;
+          centreId?: string;
+          centreName?: string;
+          shelterId?: string;
+          shelterName?: string;
+          expiresAt?: number;
+        };
+        const next: StoredSession = {
+          token: "", // token lives in HttpOnly cookie; never in JS
+          userId: data.userId,
+          name: data.name,
+          email: data.email,
+          role: data.role,
+          ...(data.orgId ? { orgId: data.orgId } : {}),
+          ...(data.centreId ? { centreId: data.centreId } : {}),
+          ...(data.centreName ? { centreName: data.centreName } : {}),
+          ...(data.shelterId ? { shelterId: data.shelterId } : {}),
+          ...(data.shelterName ? { shelterName: data.shelterName } : {}),
+          ...(data.expiresAt ? { expiresAt: data.expiresAt } : {}),
+        };
+        writeStoredSession(next);
+        applyMockActor(next);
+        setSession(next);
+        return next;
       }
-      const normalised = email.trim().toLowerCase();
-      const account = DEMO_ACCOUNTS.find(
-        (candidate) =>
-          candidate.email === normalised && candidate.password === password,
-      );
-      if (!account) {
+      // Mock mode: server-side demo login (password verified on server).
+      const res = await fetch("/api/auth/demo-login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as {
+          message?: string;
+        };
         throw new ApiError({
           code: "UNAUTHENTICATED",
-          message:
-            "Email or password is not correct. Use one of the demo accounts listed below.",
-          status: 401,
+          message: data.message ?? "Demo login failed.",
+          status: res.status,
         });
       }
+      const data = (await res.json()) as StoredSession;
       const next: StoredSession = {
-        token: `demo-session-${account.role.toLowerCase()}`,
-        userId: `user-demo-${account.role.toLowerCase()}`,
-        name: account.name,
-        email: account.email,
-        role: account.role,
-        ...(account.orgId ? { orgId: account.orgId } : {}),
-        ...(account.centreId ? { centreId: account.centreId } : {}),
-        ...(account.centreName ? { centreName: account.centreName } : {}),
-        ...(account.shelterId ? { shelterId: account.shelterId } : {}),
-        ...(account.shelterName ? { shelterName: account.shelterName } : {}),
+        token: "", // token lives in HttpOnly cookie; never in JS
+        userId: data.userId,
+        name: data.name,
+        email: data.email,
+        role: data.role,
+        ...(data.orgId ? { orgId: data.orgId } : {}),
+        ...(data.centreId ? { centreId: data.centreId } : {}),
+        ...(data.centreName ? { centreName: data.centreName } : {}),
+        ...(data.shelterId ? { shelterId: data.shelterId } : {}),
+        ...(data.shelterName ? { shelterName: data.shelterName } : {}),
+        ...(data.expiresAt ? { expiresAt: data.expiresAt } : {}),
       };
       writeStoredSession(next);
       applyMockActor(next);

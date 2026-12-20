@@ -47,12 +47,6 @@ export const PROPOSED_ENDPOINTS = {
     path: "/v1/contact",
     purpose: "Store or forward a public contact-form message.",
   },
-  authSession: {
-    method: "POST",
-    path: "Cognito Hosted UI / Amplify Auth",
-    purpose:
-      "Sign in and register through Amazon Cognito; the contract has no auth endpoints.",
-  },
 } as const;
 
 export type ProposedEndpointKey = keyof typeof PROPOSED_ENDPOINTS;

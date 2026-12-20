@@ -167,7 +167,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
       headers.set("Content-Type", "application/json");
     }
     if (options.idempotencyKey) {
-      headers.set("Idempotency-Key", options.idempotencyKey);
+      headers.set("X-Idempotency-Key", options.idempotencyKey);
     }
     const token =
       options.token !== undefined ? options.token : await config.getToken();

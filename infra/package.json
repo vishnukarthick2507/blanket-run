@@ -5,6 +5,7 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
     "synth": "cdk synth"
   },
   "devDependencies": {

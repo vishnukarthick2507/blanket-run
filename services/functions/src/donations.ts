@@ -26,6 +26,12 @@ export interface Donation {
   quantity: number;
   condition: DonationCondition;
   preferredCentreId?: string;
+  centreId?: string;
+  receivedQuantity?: number;
+  verifiedQuantity?: number;
+  rejectedQuantity?: number;
+  verifiedCondition?: string;
+  decision?: "ACCEPT" | "REJECT";
   notes?: string;
   status: DonationStatus;
   version: number;
@@ -60,6 +66,8 @@ export class DonationForbiddenError extends Error {
 export interface CreateDonationOptions {
   idFactory?: () => string;
   clock?: () => Date;
+  // Resolved and validated by the HTTP handler from approved organisation records.
+  centreId?: string;
 }
 
 export async function createDonation(
@@ -99,6 +107,7 @@ export async function createDonation(
     ...(submission.preferredCentreId !== undefined
       ? { preferredCentreId: submission.preferredCentreId }
       : {}),
+    ...(options.centreId !== undefined ? { centreId: options.centreId } : {}),
     ...(submission.notes !== undefined ? { notes: submission.notes } : {}),
     status: "PENDING_VERIFICATION",
     version: 1,

@@ -74,7 +74,7 @@ describe("createApiClient", () => {
     expect(url).toBe("https://api.example.test/v1/donations?scope=mine");
     const headers = init.headers as Headers;
     expect(headers.get("Authorization")).toBe("Bearer token-123");
-    expect(headers.get("Idempotency-Key")).toBe("idem-1");
+    expect(headers.get("X-Idempotency-Key")).toBe("idem-1");
   });
 
   it("maps the documented error envelope to ApiError with field details", async () => {

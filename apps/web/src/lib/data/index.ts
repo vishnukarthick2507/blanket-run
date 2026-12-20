@@ -19,8 +19,8 @@ export function getDataProvider(): DataProvider {
   if (cachedProvider) return cachedProvider;
   if (resolveDataSource() === "api") {
     const client = createApiClient({
-      baseUrl: process.env.NEXT_PUBLIC_API_BASE_URL,
-      getToken: getStoredToken,
+      baseUrl: "/api/proxy",
+      getToken: () => null,
     });
     cachedProvider = createHttpProvider(client);
   } else {

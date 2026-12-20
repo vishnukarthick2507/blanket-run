@@ -1,4 +1,4 @@
-﻿import type {
+import type {
   APIGatewayProxyEventV2,
   APIGatewayProxyStructuredResultV2,
 } from "aws-lambda";
@@ -12,8 +12,11 @@ export async function handler(
       "content-type": "application/json",
     },
     body: JSON.stringify({
-      status: "ok",
-      service: "blanket-run-api",
+      data: {
+        status: "ok",
+        service: "blanket-run-api",
+      },
+      meta: {},
     }),
   };
 }

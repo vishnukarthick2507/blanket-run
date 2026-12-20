@@ -432,6 +432,121 @@ export const InventoryAdjustmentSchema = z
   })
   .strict();
 
+// Evidence upload presign request. The server generates the object key and
+// validates purpose, MIME type, size, and resource ownership.
+export const UploadPurposeSchema = z.enum([
+  "DONATION_EVIDENCE",
+  "DELIVERY_EVIDENCE",
+  "RETURN_EVIDENCE",
+]);
+
+export const UploadPresignSchema = z
+  .object({
+    purpose: UploadPurposeSchema,
+    contentType: z.enum([
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "application/pdf",
+    ]),
+    sizeBytes: z
+      .number()
+      .int()
+      .positive()
+      .max(5 * 1024 * 1024),
+    donationId: z.string().trim().min(1).max(100).optional(),
+    taskId: z.string().trim().min(1).max(100).optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.purpose === "DONATION_EVIDENCE") {
+      if (!value.donationId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["donationId"],
+          message: "donationId is required for donation evidence.",
+        });
+      }
+      if (value.taskId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["taskId"],
+          message: "taskId is not allowed for donation evidence.",
+        });
+      }
+    } else {
+      if (!value.taskId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["taskId"],
+          message: "taskId is required for task evidence.",
+        });
+      }
+      if (value.donationId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["donationId"],
+          message: "donationId is not allowed for task evidence.",
+        });
+      }
+    }
+  });
+
+// Confirm an evidence upload after the browser has uploaded the object to S3.
+// The server verifies that the key belongs to the caller and the resource.
+export const UploadConfirmSchema = z
+  .object({
+    purpose: UploadPurposeSchema,
+    objectKey: z.string().trim().min(10).max(500),
+    contentType: z.enum([
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "application/pdf",
+    ]),
+    sizeBytes: z
+      .number()
+      .int()
+      .positive()
+      .max(5 * 1024 * 1024),
+    donationId: z.string().trim().min(1).max(100).optional(),
+    taskId: z.string().trim().min(1).max(100).optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.purpose === "DONATION_EVIDENCE") {
+      if (!value.donationId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["donationId"],
+          message: "donationId is required for donation evidence.",
+        });
+      }
+      if (value.taskId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["taskId"],
+          message: "taskId is not allowed for donation evidence.",
+        });
+      }
+    } else {
+      if (!value.taskId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["taskId"],
+          message: "taskId is required for task evidence.",
+        });
+      }
+      if (value.donationId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["donationId"],
+          message: "donationId is not allowed for task evidence.",
+        });
+      }
+    }
+  });
+
 // Account sign-in.
 export const LoginSchema = z
   .object({
@@ -535,6 +650,9 @@ export type OrganisationReviewInput = z.infer<typeof OrganisationReviewSchema>;
 export type InventoryAdjustmentInput = z.infer<
   typeof InventoryAdjustmentSchema
 >;
+export type UploadPurpose = z.infer<typeof UploadPurposeSchema>;
+export type UploadPresignInput = z.infer<typeof UploadPresignSchema>;
+export type UploadConfirmInput = z.infer<typeof UploadConfirmSchema>;
 
 export type LoginInput = z.infer<typeof LoginSchema>;
 

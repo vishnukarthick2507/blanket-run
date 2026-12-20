@@ -1,266 +1,216 @@
 "use client";
 
-import {
-  RegistrationSchema,
-  type RegistrationInput,
-} from "@blanket-run/shared";
-import { CheckCircle2, UserPlus } from "lucide-react";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { SelectField, TextField } from "@/components/ui/Field";
 import { getErrorMessage, getFieldErrors } from "@/lib/api/client";
-import { getDataProvider, isMockDataSource } from "@/lib/data";
-import { useMutation } from "@/lib/hooks/useResource";
-import type { OrganisationType } from "@/lib/types";
+import { useAuth } from "@/lib/auth/AuthContext";
+import {
+  cognitoConfirmSignUp,
+  cognitoSignUp,
+  isCognitoConfigured,
+} from "@/lib/auth/cognito";
+import { DEMO_ACCOUNT_SAFE } from "@/lib/auth/demo-accounts";
+import { ROLE_HOME } from "@/lib/domain/status";
+import { ROLE_LABELS } from "@/lib/domain/status";
+import type { Role } from "@/lib/types";
 
-type FieldErrors = Partial<Record<keyof RegistrationInput | "city", string>>;
+type FieldErrors = Partial<
+  Record<"name" | "email" | "password" | "role" | "code", string>
+>;
 
-const ROLE_OPTIONS: Array<{ value: RegistrationInput["role"]; label: string }> =
-  [
-    { value: "DONOR", label: "Donor — pledge blankets and jackets" },
-    { value: "VOLUNTEER", label: "Volunteer — claim and deliver tasks" },
-    {
-      value: "SHELTER_STAFF",
-      label: "Shelter staff — request items and confirm receipts",
-    },
-    {
-      value: "CENTRE_STAFF",
-      label: "Collection centre staff — receive and verify donations",
-    },
-    {
-      value: "NGO_ADMIN",
-      label: "NGO admin — manage an approved organisation",
-    },
-  ];
+const PUBLIC_ROLE_OPTIONS: Array<{ value: Role; label: string }> = [
+  { value: "DONOR", label: "Donor — pledge blankets and jackets" },
+  { value: "VOLUNTEER", label: "Volunteer — claim and deliver tasks" },
+];
 
-const ORG_TYPE_BY_ROLE: Partial<
-  Record<RegistrationInput["role"], OrganisationType>
-> = {
-  NGO_ADMIN: "NGO",
-  CENTRE_STAFF: "COLLECTION_CENTRE",
-  SHELTER_STAFF: "SHELTER",
-};
+const STAFF_ROLES: Role[] = [
+  "SHELTER_STAFF",
+  "CENTRE_STAFF",
+  "NGO_ADMIN",
+  "PLATFORM_ADMIN",
+];
 
 export function RegisterForm() {
+  const { signIn } = useAuth();
+  const router = useRouter();
+
   const [values, setValues] = useState({
     name: "",
     email: "",
     password: "",
-    role: "DONOR" as RegistrationInput["role"],
-    organisationName: "",
-    city: "",
+    role: "DONOR" as Role,
   });
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [done, setDone] = useState<{
-    organisationSubmitted: boolean;
-    mock: boolean;
-  } | null>(null);
-  const mutation = useMutation();
+  const [phase, setPhase] = useState<"register" | "confirm">("register");
+  const [confirmationCode, setConfirmationCode] = useState("");
+  const [registeredEmail, setRegisteredEmail] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const needsOrganisation = values.role in ORG_TYPE_BY_ROLE;
+  const isStaffRole = STAFF_ROLES.includes(values.role);
 
-  const update = (field: keyof typeof values, value: string) => {
-    setValues((current) => ({ ...current, [field]: value }));
-    setErrors((current) => ({ ...current, [field]: undefined }));
+  const update = <K extends keyof typeof values>(
+    field: K,
+    value: (typeof values)[K],
+  ) => {
+    setValues((cur) => ({ ...cur, [field]: value }));
+    setErrors((cur) => ({ ...cur, [field]: undefined }));
   };
 
-  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setDone(null);
-    const payload: Record<string, unknown> = {
-      name: values.name,
-      email: values.email,
-      password: values.password,
-      role: values.role,
-    };
-    if (needsOrganisation) {
-      payload.organisationName = values.organisationName;
-      if (values.city.trim()) payload.city = values.city;
-    }
-    const parsed = RegistrationSchema.safeParse(payload);
-    const next: FieldErrors = {};
-    if (!parsed.success) {
-      for (const issue of parsed.error.issues) {
-        const field = issue.path[0] as keyof FieldErrors | undefined;
-        if (field && !next[field]) next[field] = issue.message;
-      }
-    }
-    if (needsOrganisation && values.city.trim().length < 2) {
-      next.city = "Enter the city where your organisation operates.";
-    }
-    if (Object.keys(next).length > 0 || !parsed.success) {
-      setErrors(next);
+    setErrors({});
+    if (!isCognitoConfigured()) {
+      setErrors({ email: "Cognito is not configured for this environment." });
       return;
     }
-    setErrors({});
-    const data = parsed.data;
-    const orgType = ORG_TYPE_BY_ROLE[data.role];
-    const mock = isMockDataSource();
-    const result = await mutation.run(async () => {
-      // API mode has no Cognito session yet. Do not call an authenticated
-      // endpoint anonymously or pretend that an account was created.
-      if (!mock) return { organisationSubmitted: false, mock };
-      if (orgType && data.organisationName) {
-        // Demo only: store a pending organisation record for the admin review
-        // screen. No account, membership, or approval is granted.
-        await getDataProvider().createOrganisation({
-          name: data.organisationName,
-          type: orgType,
-          city: values.city.trim(),
-          contactEmail: data.email,
-        });
-        return { organisationSubmitted: true, mock };
-      }
-      return { organisationSubmitted: false, mock };
-    });
-    if (result) setDone(result);
+    if (values.role !== "DONOR" && values.role !== "VOLUNTEER") {
+      setErrors({
+        role: "Public registration only supports DONOR or VOLUNTEER roles.",
+      });
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await cognitoSignUp(
+        values.email,
+        values.password,
+        values.name,
+        values.role,
+      );
+      setPhase("confirm");
+      setRegisteredEmail(values.email);
+    } catch (err) {
+      const fieldErrors = getFieldErrors(err);
+      setErrors({
+        ...fieldErrors,
+        email: fieldErrors.email ?? getErrorMessage(err),
+      });
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const serverFieldErrors = getFieldErrors(mutation.error);
+  const onConfirm = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setErrors({});
+    setBusy(true);
+    try {
+      await cognitoConfirmSignUp(registeredEmail, confirmationCode);
+      const session = await signIn(registeredEmail, values.password);
+      router.replace(ROLE_HOME[session.role]);
+    } catch (err) {
+      const fieldErrors = getFieldErrors(err);
+      setErrors({
+        ...fieldErrors,
+        code: fieldErrors.code ?? getErrorMessage(err),
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
 
-  if (done) {
+  if (phase === "confirm") {
     return (
-      <div className="space-y-5">
-        <Alert
-          tone={done.organisationSubmitted ? "success" : "info"}
-          title={
-            done.organisationSubmitted
-              ? "Organisation submitted for approval (demo)"
-              : done.mock
-                ? "Account creation needs Amazon Cognito"
-                : "Registration is not connected yet"
-          }
-        >
-          {done.organisationSubmitted
-            ? "The demo store now lists your organisation as pending review. Registration does not create an account, approve the organisation, or grant any membership. Creating the sign-in account needs the Amazon Cognito integration, which is not connected yet."
-            : done.mock
-              ? "No account or permission was created. The /v1 API contract has no public account creation endpoint, and Amazon Cognito is not connected yet. Use a demo account to explore the dashboards."
-              : "Nothing was saved. Account creation and organisation submission need Amazon Cognito sign-in. An organisation must be reviewed and approved separately before it can operate."}
-          {done.mock
-            ? " In this development preview, use a demo account to explore the dashboards."
-            : ""}
+      <form onSubmit={onConfirm} noValidate className="space-y-5">
+        <Alert tone="info" title="Confirm your email">
+          A confirmation code has been sent to {registeredEmail}. Enter it below
+          to activate your account.
         </Alert>
-        <div className="flex flex-wrap gap-3">
-          <Link
-            href="/login"
-            className="inline-flex h-11 items-center justify-center rounded-full bg-forest-700 px-5 text-sm font-semibold text-cream-50 hover:bg-forest-800"
-          >
-            Go to sign in
-          </Link>
-          <Button variant="secondary" onClick={() => setDone(null)}>
-            Register another
-          </Button>
-        </div>
-        <p className="flex items-start gap-2 text-xs leading-5 text-ink-500">
-          <CheckCircle2
-            aria-hidden
-            className="mt-0.5 size-3.5 shrink-0 text-forest-600"
-          />
-          Roles are never granted automatically. Platform admin access is
-          assigned only by the platform operators.
-        </p>
-      </div>
+        {errors.code ? (
+          <Alert tone="error" title="Confirmation failed">
+            {errors.code}
+          </Alert>
+        ) : null}
+        <TextField
+          label="Confirmation code"
+          name="code"
+          type="text"
+          required
+          value={confirmationCode}
+          onChange={(e) => setConfirmationCode(e.target.value)}
+          error={errors.code}
+        />
+        <Button type="submit" disabled={busy}>
+          {busy ? "Confirming…" : "Confirm and sign in"}
+        </Button>
+      </form>
     );
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5">
-      {mutation.error ? (
-        <Alert tone="error" title="Registration not completed">
-          {getErrorMessage(mutation.error)}
-        </Alert>
-      ) : null}
-
-      <TextField
-        label="Full name"
-        name="name"
-        autoComplete="name"
-        required
-        value={values.name}
-        onChange={(event) => update("name", event.target.value)}
-        error={errors.name ?? serverFieldErrors.name}
-      />
-      <TextField
-        label="Email address"
-        name="email"
-        type="email"
-        autoComplete="email"
-        required
-        value={values.email}
-        onChange={(event) => update("email", event.target.value)}
-        error={errors.email ?? serverFieldErrors.email}
-      />
-      <TextField
-        label="Password"
-        name="password"
-        type="password"
-        autoComplete="new-password"
-        required
-        hint="At least 8 characters."
-        value={values.password}
-        onChange={(event) => update("password", event.target.value)}
-        error={errors.password ?? serverFieldErrors.password}
-      />
-      <SelectField
-        label="I want to join as"
-        name="role"
-        required
-        value={values.role}
-        onChange={(event) => update("role", event.target.value)}
-        error={errors.role ?? serverFieldErrors.role}
-      >
-        {ROLE_OPTIONS.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
+    <div className="space-y-6">
+      <form onSubmit={onSubmit} noValidate className="space-y-5">
+        <TextField
+          label="Full name"
+          name="name"
+          required
+          value={values.name}
+          onChange={(e) => update("name", e.target.value)}
+          error={errors.name}
+        />
+        <TextField
+          label="Email address"
+          name="email"
+          type="email"
+          required
+          value={values.email}
+          onChange={(e) => update("email", e.target.value)}
+          error={errors.email}
+        />
+        <TextField
+          label="Password"
+          name="password"
+          type="password"
+          required
+          value={values.password}
+          onChange={(e) => update("password", e.target.value)}
+          error={errors.password}
+        />
+        <SelectField
+          label="I want to join as"
+          name="role"
+          required
+          value={values.role}
+          onChange={(e) => update("role", e.target.value as Role)}
+          error={errors.role}
+        >
+          {PUBLIC_ROLE_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+          <option value="SHELTER_STAFF" disabled>
+            Shelter Staff (invitation required)
           </option>
-        ))}
-      </SelectField>
-      <p className="rounded-xl border border-cream-200 bg-cream-50 px-4 py-3 text-xs leading-5 text-ink-500">
-        Public registration never grants platform admin access or automatic
-        verification privileges. Organisation roles stay pending until platform
-        staff review the organisation, approve it, and assign an authorised
-        membership. Centre staff need an assigned centre and shelter staff must
-        belong to an approved shelter.
-      </p>
+          <option value="CENTRE_STAFF" disabled>
+            Centre Staff (invitation required)
+          </option>
+          <option value="NGO_ADMIN" disabled>
+            NGO Admin (invitation required)
+          </option>
+          <option value="PLATFORM_ADMIN" disabled>
+            Platform Admin (trusted process only)
+          </option>
+        </SelectField>
 
-      {needsOrganisation ? (
-        <div className="space-y-5 rounded-2xl border border-cream-200 bg-cream-50 p-4">
-          <p className="text-xs leading-5 text-ink-500">
-            Organisation accounts need approval before they can operate.
-            Platform staff review every submission.
-          </p>
-          <TextField
-            label="Organisation name"
-            name="organisationName"
-            required
-            value={values.organisationName}
-            onChange={(event) => update("organisationName", event.target.value)}
-            error={
-              errors.organisationName ?? serverFieldErrors.organisationName
-            }
-          />
-          <TextField
-            label="City"
-            name="city"
-            required
-            value={values.city}
-            onChange={(event) => update("city", event.target.value)}
-            error={errors.city}
-          />
-        </div>
-      ) : null}
+        {isStaffRole ? (
+          <Alert tone="info" title="Staff registration requires invitation">
+            {values.role === "PLATFORM_ADMIN"
+              ? "Administrator accounts are created through a trusted administrative process."
+              : "Staff accounts require an invitation or administrator approval."}
+          </Alert>
+        ) : null}
 
-      <Button
-        type="submit"
-        className="w-full"
-        size="lg"
-        disabled={mutation.pending}
-      >
-        <UserPlus aria-hidden className="size-4" />
-        {mutation.pending ? "Submitting…" : "Create account"}
-      </Button>
+        <Button type="submit" disabled={busy || isStaffRole}>
+          {busy ? "Creating account…" : "Create account"}
+        </Button>
+      </form>
+
       <p className="text-center text-sm text-ink-500">
         Already have an account?{" "}
         <Link
@@ -270,6 +220,49 @@ export function RegisterForm() {
           Sign in
         </Link>
       </p>
-    </form>
+
+      <section
+        aria-label="Explore Demo Accounts"
+        className="rounded-2xl border border-dashed border-amber-brand-300 bg-amber-brand-50/60 p-4"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-forest-900">
+            Explore Demo Accounts
+          </h2>
+          <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-brand-600">
+            Demo only
+          </span>
+        </div>
+        <p className="mt-1 text-xs leading-5 text-ink-500">
+          Try the application with pre-seeded demo data. Demo accounts use
+          synthetic records and are resettable.
+        </p>
+        <ul className="mt-3 space-y-1.5">
+          {DEMO_ACCOUNT_SAFE.map((account) => (
+            <li key={account.email}>
+              <button
+                type="button"
+                onClick={() => {
+                  router.push(`/login?demo=${account.role}`);
+                }}
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-transparent bg-white/80 px-3 py-2.5 text-left transition-colors hover:border-amber-brand-300 hover:bg-white"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-forest-900">
+                    Try {ROLE_LABELS[account.role]} Demo
+                  </span>
+                  <span className="block truncate text-xs text-ink-500">
+                    {account.description}
+                  </span>
+                </span>
+                <span className="shrink-0 text-xs font-semibold text-amber-brand-600">
+                  Try Demo
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
   );
 }

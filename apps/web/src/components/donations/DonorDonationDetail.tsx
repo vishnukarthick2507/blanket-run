@@ -6,6 +6,7 @@ import {
   DonationEventsTimeline,
 } from "@/components/donations/DonationTimeline";
 import { DonationStatusBadge } from "@/components/donations/DonationStatusBadge";
+import { EvidenceGallery } from "@/components/donations/EvidenceGallery";
 import { Alert } from "@/components/ui/Alert";
 import { ButtonLink } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -108,6 +109,7 @@ export function DonorDonationDetail({ donationId }: { donationId: string }) {
                   </p>
                 </div>
               ) : null}
+              <EvidenceGallery evidence={data.evidence} />
             </CardBody>
           </Card>
 

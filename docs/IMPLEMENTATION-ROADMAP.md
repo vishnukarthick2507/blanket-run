@@ -9,18 +9,18 @@ This roadmap is based on a repository review. It is an execution checklist, not 
 
 ## 1. Verified repository status
 
-| Area | Observed state | Status |
-|---|---|---|
-| Web frontend | Next.js app and role-specific pages exist; mock mode is present | Implemented for demo; needs final QA |
-| Shared package | Shared schemas/types exist | Partial; verify API/domain coverage |
-| Lambda service | Service workspace exists with source and tests | Partial; audit each handler/service before extending |
-| API Gateway | API contract is documented; deployed/connected API not verified | Pending |
-| DynamoDB | DB design is documented; production repository/table implementation not verified | Pending |
-| Cognito | Roles and authorization rules are documented; live user pool integration not verified | Pending |
-| CDK infrastructure | CDK app exists, but `infra/lib/blanket-run-stack.ts` currently contains no AWS resources | Pending |
-| S3 / SNS / EventBridge / CloudWatch | Planned in architecture; deployment not verified | Pending |
-| CI | GitHub Actions workflow exists | Verify all required checks and add infrastructure/security checks |
-| Deployment | No AWS resources are provisioned according to README | Pending |
+| Area                                | Observed state                                                                           | Status                                                            |
+| ----------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Web frontend                        | Next.js app and role-specific pages exist; mock mode is present                          | Implemented for demo; needs final QA                              |
+| Shared package                      | Shared schemas/types exist                                                               | Partial; verify API/domain coverage                               |
+| Lambda service                      | Service workspace exists with source and tests                                           | Partial; audit each handler/service before extending              |
+| API Gateway                         | API contract is documented; deployed/connected API not verified                          | Pending                                                           |
+| DynamoDB                            | DB design is documented; production repository/table implementation not verified         | Pending                                                           |
+| Cognito                             | Roles and authorization rules are documented; live user pool integration not verified    | Pending                                                           |
+| CDK infrastructure                  | CDK app exists, but `infra/lib/blanket-run-stack.ts` currently contains no AWS resources | Pending                                                           |
+| S3 / SNS / EventBridge / CloudWatch | Planned in architecture; deployment not verified                                         | Pending                                                           |
+| CI                                  | GitHub Actions workflow exists                                                           | Verify all required checks and add infrastructure/security checks |
+| Deployment                          | No AWS resources are provisioned according to README                                     | Pending                                                           |
 
 **Do not describe the project as production-ready.** A passing frontend test suite does not prove that the backend, AWS resources, authentication, or end-to-end workflows work.
 
@@ -40,6 +40,7 @@ This roadmap is based on a repository review. It is an execution checklist, not 
 ## 3. Work plan and exit criteria
 
 ### P0 — Repository audit and contract freeze
+
 - Inspect every existing Lambda source file, test, shared schema, provider, and route.
 - Map each frontend action to an API operation and each API operation to a service/repository.
 - Compare API contract, DB design, authorization rules, and actual implementation.
@@ -50,6 +51,7 @@ This roadmap is based on a repository review. It is an execution checklist, not 
 **Exit:** no unexplained contract conflicts; all gaps have an issue and priority.
 
 ### P0 — Core backend and persistence
+
 - Implement configuration and dependency boundaries for Lambda handlers.
 - Implement DynamoDB table/index provisioning and typed repository interfaces.
 - Implement user, organisation, membership, donation, inventory ledger, shelter request, allocation, delivery task, notification, and audit-event persistence as required by the agreed MVP.
@@ -61,6 +63,7 @@ This roadmap is based on a repository review. It is an execution checklist, not 
 **Exit:** every documented MVP endpoint has a real handler, service, repository path, authorization check, and automated test. No endpoint is represented by a stub or TODO.
 
 ### P0 — Authentication and authorization
+
 - Provision Cognito User Pool, app client, and JWT authorizer.
 - Implement registration/login/logout/token refresh and protected frontend sessions.
 - Define how role claims and organisation memberships are established and revoked.
@@ -72,7 +75,9 @@ This roadmap is based on a repository review. It is an execution checklist, not 
 **Exit:** all six roles can access only their authorised operations; negative authorization tests pass.
 
 ### P0 — Donation-to-delivery business workflow
+
 Implement and test the complete state transitions:
+
 1. Donor creates pledge; pledge does not create stock.
 2. Centre receives physical items and records accepted/rejected quantities.
 3. Centre verifies accepted, non-damaged quantities; only these become available.
@@ -86,6 +91,7 @@ Implement and test the complete state transitions:
 **Exit:** end-to-end tests prove correct balances and prevent double allocation/claim under concurrent requests.
 
 ### P1 — Frontend integration
+
 - Keep the mock provider for local demonstration.
 - Add explicit environment-based provider selection.
 - Connect login, dashboards, forms, lists, and detail pages to real APIs.
@@ -96,6 +102,7 @@ Implement and test the complete state transitions:
 **Exit:** each production workflow uses the API provider; mock mode is available only when explicitly selected.
 
 ### P1 — AWS infrastructure and operations
+
 - Implement CDK resources for API Gateway, Lambda, DynamoDB, Cognito, private S3, IAM, CloudWatch, and only the required notification/scheduled components.
 - Separate dev, staging, and production configuration.
 - Add least-privilege IAM, encryption, retention, alarms, log redaction, API throttling, and backups/PITR where appropriate.
@@ -106,6 +113,7 @@ Implement and test the complete state transitions:
 **Exit:** clean-account deployment succeeds reproducibly in `ap-south-1`; stack outputs and rollback are documented.
 
 ### P1 — Notifications
+
 - Start with in-app status/notification records.
 - Add SNS SMS only after India DLT registration and approved sender/template configuration.
 - Use EventBridge only for justified scheduled reminders/cleanup.
@@ -114,6 +122,7 @@ Implement and test the complete state transitions:
 **Exit:** notification tests cover success, retry, duplicate delivery, and provider failure.
 
 ### P0 — Quality, security, and release gate
+
 - Run formatting, typecheck, unit, integration, and Playwright end-to-end tests in CI.
 - Add dependency and secret scanning.
 - Test concurrent inventory operations and failure recovery.
@@ -127,6 +136,7 @@ Implement and test the complete state transitions:
 ## 4. Business decisions required before dependent implementation
 
 Record the final decision in the relevant docs and shared schemas:
+
 1. Donation pledge centre assignment: donor choice, platform assignment, or centre acceptance?
 2. Who may approve shelter requests and allocations?
 3. Cancellation rules at each stage, including stock release timing.
@@ -143,6 +153,7 @@ Use conservative defaults until decisions are approved: no stock before verifica
 ## 5. Suggested GitHub issue / PR sequence
 
 Create separate, reviewable issues and PRs in this order:
+
 1. Audit implementation against contracts and publish traceability matrix.
 2. Resolve MVP business rules and update contracts.
 3. Implement DynamoDB infrastructure and repositories.
@@ -162,6 +173,7 @@ Each PR must include: scope, changed modules, tests run and results, security/au
 A feature is DONE only when implementation, automated tests, authorization tests, documentation, and review are complete. A page that renders, a mocked response, a handler stub, or a successful typecheck alone is not completion.
 
 Release is approved only when:
+
 - all six roles work with real authentication and backend permissions;
 - the full donation-to-delivery workflow works with real persistence;
 - inventory balances remain correct under retries and concurrency;
@@ -173,6 +185,7 @@ Release is approved only when:
 ## 7. Team status format
 
 For each issue, report:
+
 - **Status:** DONE / IN PROGRESS / BLOCKED
 - **Evidence:** PR, commit, test run, screenshot, or deployment
 - **Remaining:** exact unfinished work

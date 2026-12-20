@@ -8,8 +8,11 @@ describe("health handler", () => {
     expect(result.statusCode).toBe(200);
     expect(result.headers).toHaveProperty("content-type", "application/json");
     expect(JSON.parse(result.body ?? "")).toEqual({
-      status: "ok",
-      service: "blanket-run-api",
+      data: {
+        status: "ok",
+        service: "blanket-run-api",
+      },
+      meta: {},
     });
   });
 });

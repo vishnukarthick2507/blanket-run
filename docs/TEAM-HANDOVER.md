@@ -52,18 +52,18 @@ The `feat/frontend-complete` branch is the existing frontend baseline. It contai
 
 The repository review recorded the following state:
 
-| Area | Baseline finding | Required action |
-|---|---|---|
-| Web frontend | Role pages and demo workflows exist | Audit, run tests, fix defects; do not rebuild without evidence |
-| Shared package | Schemas and types exist | Compare them with API/DB rules and fill gaps |
-| Lambda workspace | Source and tests exist | Audit every handler/service; reuse valid code |
-| API Gateway | Contract documented; live API not verified | Implement and connect routes |
-| DynamoDB | Data design documented; production persistence not verified | Approve access patterns and implement repositories |
-| Cognito | Roles and authorization documented; live integration not verified | Implement identity and server-side authorization |
-| CDK | App exists; stack was empty at review | Implement infrastructure in small, reviewable increments |
-| S3 / notifications / monitoring | Planned; deployment not verified | Implement only required services and test policies |
-| CI | Workflow exists | Verify checks and extend coverage |
-| AWS deployment | No resources provisioned according to baseline README | Start with sandbox/dev; do not assume an AWS account is ready |
+| Area                            | Baseline finding                                                  | Required action                                                |
+| ------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------- |
+| Web frontend                    | Role pages and demo workflows exist                               | Audit, run tests, fix defects; do not rebuild without evidence |
+| Shared package                  | Schemas and types exist                                           | Compare them with API/DB rules and fill gaps                   |
+| Lambda workspace                | Source and tests exist                                            | Audit every handler/service; reuse valid code                  |
+| API Gateway                     | Contract documented; live API not verified                        | Implement and connect routes                                   |
+| DynamoDB                        | Data design documented; production persistence not verified       | Approve access patterns and implement repositories             |
+| Cognito                         | Roles and authorization documented; live integration not verified | Implement identity and server-side authorization               |
+| CDK                             | App exists; stack was empty at review                             | Implement infrastructure in small, reviewable increments       |
+| S3 / notifications / monitoring | Planned; deployment not verified                                  | Implement only required services and test policies             |
+| CI                              | Workflow exists                                                   | Verify checks and extend coverage                              |
+| AWS deployment                  | No resources provisioned according to baseline README             | Start with sandbox/dev; do not assume an AWS account is ready  |
 
 **Important:** a page rendering, mock API response, stub handler, passing typecheck or frontend-only test does not prove a production feature is complete.
 
@@ -73,23 +73,23 @@ The repository review recorded the following state:
 
 Use the repository's agreed stack unless a documented technical review approves a change:
 
-| Layer | Technology |
-|---|---|
-| Web app | Next.js, React, TypeScript, Tailwind CSS |
-| Monorepo | pnpm |
-| API | Amazon API Gateway HTTP API |
-| Backend | AWS Lambda, TypeScript, AWS SDK v3 |
-| Database | Amazon DynamoDB |
-| Authentication | Amazon Cognito User Pools |
-| File storage | Private Amazon S3 |
-| Infrastructure as code | AWS CDK with TypeScript |
-| Validation | Zod and shared package schemas |
-| Tests | Vitest and Playwright |
-| Hosting | AWS Amplify Hosting |
-| Monitoring | Amazon CloudWatch |
-| Scheduled jobs | EventBridge only where a real scheduled use case exists |
-| Notifications | In-app first; SNS SMS only after India DLT compliance |
-| CI/CD | GitHub Actions |
+| Layer                  | Technology                                              |
+| ---------------------- | ------------------------------------------------------- |
+| Web app                | Next.js, React, TypeScript, Tailwind CSS                |
+| Monorepo               | pnpm                                                    |
+| API                    | Amazon API Gateway HTTP API                             |
+| Backend                | AWS Lambda, TypeScript, AWS SDK v3                      |
+| Database               | Amazon DynamoDB                                         |
+| Authentication         | Amazon Cognito User Pools                               |
+| File storage           | Private Amazon S3                                       |
+| Infrastructure as code | AWS CDK with TypeScript                                 |
+| Validation             | Zod and shared package schemas                          |
+| Tests                  | Vitest and Playwright                                   |
+| Hosting                | AWS Amplify Hosting                                     |
+| Monitoring             | Amazon CloudWatch                                       |
+| Scheduled jobs         | EventBridge only where a real scheduled use case exists |
+| Notifications          | In-app first; SNS SMS only after India DLT compliance   |
+| CI/CD                  | GitHub Actions                                          |
 
 Do not introduce MongoDB, Express, Firebase, Cloudinary or Vercel into this project without an explicit architecture decision. Keep AWS credentials and secrets out of browser code and Git.
 
@@ -145,6 +145,7 @@ These rules must be enforced by backend services and database operations, not ju
 **Goal:** Understand what already works and produce an evidence-based gap list.
 
 Tasks:
+
 1. Read `README.md`, `docs/PRD.md`, `docs/IMPLEMENTATION-ROADMAP.md`, `docs/API-CONTRACT.md`, `docs/DB-DESIGN.md` and `docs/AUTHORIZATION.md`.
 2. Inspect all workspaces: `apps/web`, `services/functions`, `packages/shared`, `infra`, and `.github/workflows`.
 3. Install dependencies using the repository's documented Node/pnpm versions.
@@ -165,6 +166,7 @@ Tasks:
 **Owner:** Product owner + tech lead + backend lead
 
 Before coding dependent workflows, confirm and record:
+
 - How a donation receives its final collection-centre assignment (the data model expects one confirmed receiving centre; preferred centre may be optional).
 - Who approves shelter requests and whether approval is separate from allocation.
 - Which cancellation/rejection actions are permitted at each state.
@@ -185,6 +187,7 @@ The PRD and authorization document already establish important defaults: NGO_ADM
 **Owner:** Backend lead
 
 Tasks:
+
 - Establish typed configuration and dependency boundaries.
 - Create common request context, correlation/request IDs and error format.
 - Implement API Gateway HTTP API routes and Lambda adapters.
@@ -202,6 +205,7 @@ Tasks:
 **Owner:** Database/backend lead
 
 Tasks:
+
 - Review and approve the single-table design and every required access pattern before provisioning.
 - Implement typed repositories for users, organisations, memberships, donations, stock balances, stock ledger, requests, allocations, delivery tasks, notifications and audit events.
 - Provision table and GSIs using CDK.
@@ -218,6 +222,7 @@ Tasks:
 **Owner:** Backend/security lead
 
 Tasks:
+
 - Provision User Pool and app client with secure configuration.
 - Implement registration, sign-in, sign-out and token/session handling.
 - Define safe role and membership provisioning; no self-selected privileged roles.
@@ -270,6 +275,7 @@ Build in small PRs:
 Do not start with a production deployment. First confirm account ownership, billing controls, region, environment strategy and authorized credentials with the project owner.
 
 Implement CDK incrementally:
+
 1. Environment-specific configuration and naming.
 2. DynamoDB table and indexes.
 3. Cognito User Pool and app client.
@@ -302,6 +308,7 @@ Use separate dev/staging/production environments. Keep secrets in an appropriate
 **Owner:** QA lead + security reviewer + all feature owners
 
 Required checks:
+
 - Formatting, lint and typecheck.
 - Unit and service tests.
 - API integration tests.
@@ -321,6 +328,7 @@ Use isolated test data and demo accounts. Staging acceptance must demonstrate th
 ### Phase 10 — Pilot readiness and release
 
 Only after all release gates pass:
+
 - Confirm named operational owners for platform, centres and shelters.
 - Confirm real partner permissions and written consent; do not represent demo organisations as partners.
 - Prepare support and incident escalation process.
@@ -338,15 +346,15 @@ Only after all release gates pass:
 
 Parallel work is useful only after Phase 0 audit and Phase 1 contract decisions.
 
-| Workstream | Suggested owner | Depends on |
-|---|---|---|
-| Product rules and contract | Product owner / tech lead | Start immediately |
-| Backend foundation | Backend lead | Audit + contract freeze |
-| DynamoDB repositories | Backend/data developer | Approved access patterns |
-| Cognito and authorization | Backend/security developer | Role and membership decisions |
-| Frontend QA and API client | Frontend developer | Audit; API contract |
-| CDK and CI/CD | Cloud developer | Account/budget approval; architecture |
-| Integration and E2E tests | QA developer | Stable API contracts and test environment |
+| Workstream                 | Suggested owner            | Depends on                                |
+| -------------------------- | -------------------------- | ----------------------------------------- |
+| Product rules and contract | Product owner / tech lead  | Start immediately                         |
+| Backend foundation         | Backend lead               | Audit + contract freeze                   |
+| DynamoDB repositories      | Backend/data developer     | Approved access patterns                  |
+| Cognito and authorization  | Backend/security developer | Role and membership decisions             |
+| Frontend QA and API client | Frontend developer         | Audit; API contract                       |
+| CDK and CI/CD              | Cloud developer            | Account/budget approval; architecture     |
+| Integration and E2E tests  | QA developer               | Stable API contracts and test environment |
 
 One person should own integration and merge coordination. Avoid multiple people changing shared schemas, API contracts or CDK stack files simultaneously without coordination.
 
@@ -366,6 +374,7 @@ One person should own integration and merge coordination. Avoid multiple people 
 - Include deployment/migration notes when infrastructure or data behavior changes.
 
 Suggested branch names:
+
 - `feat/api-foundation`
 - `feat/dynamodb-repositories`
 - `feat/cognito-auth`
@@ -382,6 +391,7 @@ Suggested branch names:
 ### Required PR description
 
 Every PR must include:
+
 1. Problem and scope.
 2. What changed and what did not change.
 3. API/schema/database impact.
@@ -396,6 +406,7 @@ Every PR must include:
 ## 8. Definition of done
 
 A task is **DONE** only when:
+
 - The implementation is complete, not a stub or mock.
 - Input validation and error behavior are covered.
 - Backend authorization is enforced and tested.
@@ -405,6 +416,7 @@ A task is **DONE** only when:
 - CI passes and the PR is reviewed and merged.
 
 Use these progress labels accurately:
+
 - **DONE:** implemented, tested, reviewed and merged with evidence.
 - **IN PROGRESS:** work is actively being implemented or verified.
 - **BLOCKED:** requires a decision, account, permission, dependency or external approval.

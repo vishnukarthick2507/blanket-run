@@ -8,6 +8,7 @@ import { ErrorState, LoadingState } from "@/components/ui/Feedback";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ReceiveDonationForm } from "@/components/centre/ReceiveDonationForm";
 import { DonationStatusBadge } from "@/components/donations/DonationStatusBadge";
+import { EvidenceGallery } from "@/components/donations/EvidenceGallery";
 import { getDataProvider } from "@/lib/data";
 import {
   DONATION_CONDITION_LABELS,
@@ -71,6 +72,7 @@ export function CentreReceiveDetail({ donationId }: { donationId: string }) {
                 { label: "Donor notes", value: donation.notes ?? "None" },
               ]}
             />
+            <EvidenceGallery evidence={data.evidence} />
           </CardBody>
         </Card>
 

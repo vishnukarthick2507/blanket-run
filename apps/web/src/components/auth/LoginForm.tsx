@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { getErrorMessage, getFieldErrors } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/AuthContext";
-import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "@/lib/auth/demo-accounts";
+import { isCognitoConfigured } from "@/lib/auth/cognito";
+import { DEMO_ACCOUNT_SAFE } from "@/lib/auth/demo-accounts";
 import { ROLE_HOME, ROLE_LABELS } from "@/lib/domain/status";
 import { useMutation } from "@/lib/hooks/useResource";
 
@@ -26,11 +27,21 @@ export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextParam = safeNext(searchParams.get("next"));
+  const demoRole = searchParams.get("demo");
   const { session, ready, source, signIn } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const mutation = useMutation();
+
+  useEffect(() => {
+    if (demoRole) {
+      const account = DEMO_ACCOUNT_SAFE.find((a) => a.role === demoRole);
+      if (account) {
+        setEmail(account.email);
+      }
+    }
+  }, [demoRole]);
 
   useEffect(() => {
     if (ready && session) {
@@ -111,62 +122,61 @@ export function LoginForm() {
         </Link>
       </p>
 
-      {source === "mock" ? (
-        <section
-          aria-label="Demo accounts"
-          className="rounded-2xl border border-dashed border-amber-brand-300 bg-amber-brand-50/60 p-4"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-forest-900">
-              Demo accounts
-            </h2>
-            <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-brand-600">
-              Development only
-            </span>
-          </div>
-          <p className="mt-1 text-xs leading-5 text-ink-500">
-            This preview uses fictional demo data. Pick an account to fill the
-            form. The password for every demo account is{" "}
-            <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-forest-800">
-              {DEMO_PASSWORD}
-            </code>
-            .
-          </p>
-          <ul className="mt-3 space-y-1.5">
-            {DEMO_ACCOUNTS.map((account) => (
-              <li key={account.email}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail(account.email);
-                    setPassword(account.password);
-                    setErrors({});
-                    mutation.reset();
-                  }}
-                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-transparent bg-white/80 px-3 py-2.5 text-left transition-colors hover:border-amber-brand-300 hover:bg-white"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-forest-900">
-                      {ROLE_LABELS[account.role]}
-                    </span>
-                    <span className="block truncate text-xs text-ink-500">
-                      {account.email}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-xs font-semibold text-amber-brand-600">
-                    Use
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {source === "api" && !isCognitoConfigured() ? (
+        <Alert tone="info" title="Cognito is not configured">
+          Set NEXT_PUBLIC_COGNITO_CLIENT_ID and NEXT_PUBLIC_COGNITO_REGION to
+          sign in with a Cognito account.
+        </Alert>
       ) : null}
 
-      {source === "api" ? (
-        <Alert tone="info" title="Cognito sign-in is not connected yet">
-          The /v1 API contract has no sign-in endpoint. Complete the Cognito
-          integration before using API mode.
+      <section
+        aria-label="Explore Demo Accounts"
+        className="rounded-2xl border border-dashed border-amber-brand-300 bg-amber-brand-50/60 p-4"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-forest-900">
+            Explore Demo Accounts
+          </h2>
+          <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-brand-600">
+            Demo only
+          </span>
+        </div>
+        <p className="mt-1 text-xs leading-5 text-ink-500">
+          Try the application with pre-seeded demo data. Demo accounts use
+          synthetic records and are resettable.
+        </p>
+        <ul className="mt-3 space-y-1.5">
+          {DEMO_ACCOUNT_SAFE.map((account) => (
+            <li key={account.email}>
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail(account.email);
+                  setErrors({});
+                  mutation.reset();
+                }}
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-transparent bg-white/80 px-3 py-2.5 text-left transition-colors hover:border-amber-brand-300 hover:bg-white"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-forest-900">
+                    Try {ROLE_LABELS[account.role]} Demo
+                  </span>
+                  <span className="block truncate text-xs text-ink-500">
+                    {account.description}
+                  </span>
+                </span>
+                <span className="shrink-0 text-xs font-semibold text-amber-brand-600">
+                  Try Demo
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {source === "mock" ? (
+        <Alert tone="info" title="Mock mode">
+          Using development demo data. No Cognito authentication.
         </Alert>
       ) : null}
     </div>

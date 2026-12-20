@@ -13,6 +13,11 @@ import { Construct } from "constructs";
  * The table follows docs/DB-DESIGN.md. Application repositories and API
  * handlers are added in subsequent backend milestones.
  */
+export interface BlanketRunStackProps extends StackProps {
+  stage?: string;
+  allowedOrigins?: string | string[];
+}
+
 export class BlanketRunStack extends Stack {
   public readonly dataTable: dynamodb.Table;
 

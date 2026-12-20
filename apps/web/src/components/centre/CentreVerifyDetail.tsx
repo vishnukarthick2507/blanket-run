@@ -9,6 +9,7 @@ import { ErrorState, LoadingState } from "@/components/ui/Feedback";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { VerifyDonationForm } from "@/components/centre/VerifyDonationForm";
 import { DonationStatusBadge } from "@/components/donations/DonationStatusBadge";
+import { EvidenceGallery } from "@/components/donations/EvidenceGallery";
 import { createIdempotencyKey, getErrorMessage } from "@/lib/api/client";
 import { getDataProvider } from "@/lib/data";
 import {
@@ -94,6 +95,7 @@ export function CentreVerifyDetail({ donationId }: { donationId: string }) {
                 { label: "Donor notes", value: donation.notes ?? "None" },
               ]}
             />
+            <EvidenceGallery evidence={data.evidence} />
             <Alert tone="info" className="mt-5">
               Accepted (verified) items are posted to available stock after
               verification. Rejected and damaged items never increase stock and

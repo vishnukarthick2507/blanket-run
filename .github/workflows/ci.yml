@@ -20,8 +20,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # The pnpm version is pinned in package.json via "packageManager".
-      # Let pnpm/action-setup read that single source of truth.
       - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm --filter @blanket-run/functions build
+      - run: pnpm --filter @blanket-run/web build
+      - name: CDK synth
+        working-directory: infra
+        run: npx cdk synth
