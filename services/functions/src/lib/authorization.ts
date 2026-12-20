@@ -47,10 +47,18 @@ export async function hasActivePlatformAdminMembership(
 ): Promise<boolean> {
   if (!isPlatformAdmin(principal)) return false;
   if (!principal.userId) return false;
-  const active = await membershipReader.listByUser(principal.userId);
-  return active.some(
-    (m) => m.role === "PLATFORM_ADMIN" && m.status === "ACTIVE",
+  const ids = [
+    ...new Set([
+      principal.userId,
+      ...(principal.email ? [principal.email] : []),
+    ]),
+  ];
+  const results = await Promise.all(
+    ids.map((id) => membershipReader.listByUser(id)),
   );
+  return results
+    .flat()
+    .some((m) => m.role === "PLATFORM_ADMIN" && m.status === "ACTIVE");
 }
 
 // requirePlatformAdminWithMembership is an async version that also verifies
@@ -68,9 +76,9 @@ export async function requirePlatformAdminWithMembership(
   if (!principal.userId) {
     throw new ForbiddenError("Your user identifier is missing.");
   }
-  const active = await membershipReader.listByUser(principal.userId);
-  const hasAdminMembership = active.some(
-    (m) => m.role === "PLATFORM_ADMIN" && m.status === "ACTIVE",
+  const hasAdminMembership = await hasActivePlatformAdminMembership(
+    principal,
+    membershipReader,
   );
   // If no ACTIVE platform-admin membership exists, deny access.
   // This supports revocation: if the user's membership is deactivated, they lose
@@ -231,6 +239,40 @@ export class ResourceAuthorizer {
     if (orgId !== undefined && !orgIds.includes(orgId)) {
       throw new ForbiddenError(
         "Your account is not assigned to this shelter organisation.",
+      );
+    }
+    return orgIds;
+  }
+
+  async requireNgoAdmin(
+    principal: Principal,
+    orgId?: string,
+  ): Promise<string[]> {
+    if (isPlatformAdmin(principal)) {
+      const active = await this.activeMemberships(principal);
+      const hasAdminMembership = active.some(
+        (m) => m.role === "PLATFORM_ADMIN" && m.status === "ACTIVE",
+      );
+      if (!hasAdminMembership) {
+        throw new ForbiddenError(
+          "Your platform administrator membership is not active.",
+        );
+      }
+      return orgId ? [orgId] : [];
+    }
+    if (principal.role !== "NGO_ADMIN") {
+      throw new ForbiddenError("NGO administrator access required.");
+    }
+    const active = (await this.activeMemberships(principal)).filter(
+      (m) => m.role === "NGO_ADMIN",
+    );
+    if (active.length === 0) {
+      throw new ForbiddenError("Active NGO administrator membership required.");
+    }
+    const orgIds = active.map((m) => m.orgId);
+    if (orgId !== undefined && !orgIds.includes(orgId)) {
+      throw new ForbiddenError(
+        "Your account is not assigned to this NGO organisation.",
       );
     }
     return orgIds;

@@ -50,6 +50,10 @@ export class OrganisationRepository {
       createdAt: result.Item.createdAt,
       updatedAt: result.Item.updatedAt,
       version: result.Item.version,
+      ...(result.Item.city ? { city: result.Item.city } : {}),
+      ...(result.Item.description
+        ? { description: result.Item.description }
+        : {}),
     } as Organisation;
   }
 
@@ -75,6 +79,8 @@ export class OrganisationRepository {
           createdAt: item.createdAt,
           updatedAt: item.updatedAt,
           version: item.version,
+          ...(item.city ? { city: item.city } : {}),
+          ...(item.description ? { description: item.description } : {}),
         }) as Organisation,
     );
   }
@@ -107,6 +113,7 @@ export class OrganisationRepository {
     status: OrgApprovalStatus,
     version: number,
   ): Promise<void> {
+    const now = new Date().toISOString();
     await this.client.send(
       new UpdateCommand({
         TableName: this.tableName,
@@ -115,10 +122,14 @@ export class OrganisationRepository {
           SK: "PROFILE",
         },
         UpdateExpression:
-          "SET approvalStatus = :status, version = version + :inc",
+          "SET approvalStatus = :status, GSI1PK = :gpk, updatedAt = :u, version = :nv",
+        ConditionExpression: "version = :v",
         ExpressionAttributeValues: {
           ":status": status,
-          ":inc": 1,
+          ":gpk": `ORG#STATUS#${status}`,
+          ":u": now,
+          ":v": version,
+          ":nv": version + 1,
         },
       }),
     );
@@ -146,6 +157,8 @@ export class OrganisationRepository {
           createdAt: item.createdAt,
           updatedAt: item.updatedAt,
           version: item.version,
+          ...(item.city ? { city: item.city } : {}),
+          ...(item.description ? { description: item.description } : {}),
         }) as Organisation,
     );
   }

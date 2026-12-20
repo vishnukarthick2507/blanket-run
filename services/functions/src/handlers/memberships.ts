@@ -90,3 +90,28 @@ export async function revokeMembershipHandler(event: APIGatewayProxyEventV2) {
     ),
   );
 }
+
+export async function listMyInvitationsHandler(event: APIGatewayProxyEventV2) {
+  const ctx = getCtx();
+  const principal = await getPrincipal(event);
+  const svc = new MembershipService(
+    ctx.memberships,
+    ctx.organisations,
+    ctx.audit,
+  );
+  return json(200, { items: await svc.listMyInvitations(principal) });
+}
+
+export async function acceptInvitationHandler(event: APIGatewayProxyEventV2) {
+  const ctx = getCtx();
+  const principal = await getPrincipal(event);
+  const svc = new MembershipService(
+    ctx.memberships,
+    ctx.organisations,
+    ctx.audit,
+  );
+  return json(
+    200,
+    await svc.acceptInvitation(principal, pathParam(event, "orgId")),
+  );
+}

@@ -36,6 +36,8 @@ import type {
   TaskQuery,
   DeliveryTask,
   EvidenceRecord,
+  InvitationRecord,
+  NotificationRecord,
   UserProfile,
   UserSummary,
 } from "@/lib/types";
@@ -181,6 +183,55 @@ export function createEndpoints(client: ApiClient) {
         `/v1/requests/${encodeURIComponent(requestId)}/approve`,
         { method: "POST", idempotencyKey: createIdempotencyKey() },
       ),
+
+    rejectRequest: (requestId: string, reason?: string) =>
+      client.requestData<ShelterRequestDto>(
+        `/v1/requests/${encodeURIComponent(requestId)}/reject`,
+        {
+          method: "POST",
+          ...(reason ? { body: { reason } } : {}),
+          idempotencyKey: createIdempotencyKey(),
+        },
+      ),
+
+    amendRequest: (
+      requestId: string,
+      input: {
+        quantity?: number;
+        urgency?: "LOW" | "NORMAL" | "HIGH" | "URGENT";
+        notes?: string;
+        cancel?: boolean;
+        reason?: string;
+      },
+    ) =>
+      client.requestData<{
+        request: ShelterRequestDto;
+        amendmentStatus: "APPLIED" | "PENDING_APPROVAL";
+      }>(`/v1/requests/${encodeURIComponent(requestId)}/amend`, {
+        method: "POST",
+        body: input,
+        idempotencyKey: createIdempotencyKey(),
+      }),
+
+    resolveAmendment: (
+      requestId: string,
+      input: {
+        decision:
+          | "CONTINUE_ORIGINAL"
+          | "RETURN_EXCESS"
+          | "REASSIGN_EXCESS"
+          | "APPROVE_AMENDMENT";
+        notes?: string;
+      },
+    ) =>
+      client.requestData<{
+        request: ShelterRequestDto;
+        decision: string;
+      }>(`/v1/requests/${encodeURIComponent(requestId)}/amendments/resolve`, {
+        method: "POST",
+        body: input,
+        idempotencyKey: createIdempotencyKey(),
+      }),
 
     createAllocation: (
       requestId: string,
@@ -346,6 +397,23 @@ export function createEndpoints(client: ApiClient) {
 
     listOrganisations: () =>
       client.request<Organisation[]>("/v1/admin/organisations"),
+
+    listPublicOrganisations: (query?: { type?: string; status?: string }) =>
+      client.request<Organisation[]>("/v1/organisations", {
+        ...(query ? { query } : {}),
+      }),
+
+    listMyInvitations: () =>
+      client.requestData<InvitationRecord[]>("/v1/me/invitations"),
+
+    acceptInvitation: (orgId: string) =>
+      client.requestData<{ orgId: string; role: string; status: string }>(
+        `/v1/me/invitations/${encodeURIComponent(orgId)}/accept`,
+        { method: "POST", idempotencyKey: createIdempotencyKey() },
+      ),
+
+    listNotifications: () =>
+      client.requestData<NotificationRecord[]>("/v1/notifications"),
 
     reviewOrganisation: (
       orgId: string,

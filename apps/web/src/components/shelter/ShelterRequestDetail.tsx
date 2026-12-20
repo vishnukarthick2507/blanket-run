@@ -1,20 +1,23 @@
 "use client";
 
+import { useState, type FormEvent } from "react";
 import {
   ALLOCATION_STATUS,
   ITEM_TYPE_LABELS,
   URGENCY_LABELS,
   VERIFIED_CONDITION_LABELS,
 } from "@/lib/domain/status";
-import { useResource } from "@/lib/hooks/useResource";
+import { getErrorMessage } from "@/lib/api/client";
+import { useMutation, useResource } from "@/lib/hooks/useResource";
 import { getDataProvider } from "@/lib/data";
 import type { ShelterRequest } from "@/lib/types";
 import { formatDate, formatDateTime, pluralise } from "@/lib/utils";
 import { RequestStatusBadge } from "@/components/donations/DonationStatusBadge";
 import { Alert } from "@/components/ui/Alert";
-import { ButtonLink } from "@/components/ui/Button";
+import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { DetailList } from "@/components/ui/DetailList";
+import { TextField, TextareaField } from "@/components/ui/Field";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/Feedback";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -30,6 +33,10 @@ export function ShelterRequestDetail({ requestId }: { requestId: string }) {
     () => getDataProvider().getRequest(requestId),
     [requestId],
   );
+  const [amendQty, setAmendQty] = useState("");
+  const [amendReason, setAmendReason] = useState("");
+  const [amendNotice, setAmendNotice] = useState<string | null>(null);
+  const amendMutation = useMutation();
 
   if (loading) return <LoadingState label="Loading request…" />;
   if (error || !request) {
@@ -44,6 +51,36 @@ export function ShelterRequestDetail({ requestId }: { requestId: string }) {
 
   const label = ITEM_TYPE_LABELS[request.itemType].toLowerCase();
   const remaining = Math.max(0, request.quantity - request.allocatedQuantity);
+  const canAmend =
+    request.status !== "FULFILLED" &&
+    request.status !== "CANCELLED" &&
+    request.status !== "REJECTED";
+
+  const onSubmitAmend = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setAmendNotice(null);
+    const parsedQty = Number(amendQty);
+    if (!Number.isInteger(parsedQty) || parsedQty < 0) {
+      return;
+    }
+    const result = await amendMutation.run(() =>
+      getDataProvider().amendRequest(request.requestId, {
+        quantity: parsedQty,
+        ...(parsedQty === 0 ? { cancel: true } : {}),
+        ...(amendReason.trim() ? { reason: amendReason.trim() } : {}),
+      }),
+    );
+    if (result) {
+      setAmendNotice(
+        result.amendmentStatus === "PENDING_APPROVAL"
+          ? "Delivery is already in transit. Your change request was submitted for NGO/centre approval."
+          : "Request updated and inventory reservations reconciled.",
+      );
+      setAmendQty("");
+      setAmendReason("");
+      reload();
+    }
+  };
 
   return (
     <>
@@ -148,6 +185,71 @@ export function ShelterRequestDetail({ requestId }: { requestId: string }) {
               </Alert>
             </CardBody>
           </Card>
+
+          {request.pendingAmendment ? (
+            <Alert
+              tone={
+                request.pendingAmendment.status === "PENDING_APPROVAL"
+                  ? "warning"
+                  : "info"
+              }
+              title={`Amendment: ${request.pendingAmendment.status.replaceAll("_", " ")}`}
+            >
+              Requested quantity: {request.pendingAmendment.requestedQuantity}.{" "}
+              {request.pendingAmendment.reason}
+              {request.pendingAmendment.decision
+                ? ` Decision: ${request.pendingAmendment.decision}.`
+                : ""}
+            </Alert>
+          ) : null}
+
+          {canAmend ? (
+            <Card>
+              <CardHeader
+                title="Modify or cancel request"
+                description="If delivery is already in transit, changes require NGO or centre approval."
+              />
+              <CardBody>
+                <form onSubmit={onSubmitAmend} className="space-y-4">
+                  {amendNotice ? (
+                    <Alert tone="success">{amendNotice}</Alert>
+                  ) : null}
+                  {amendMutation.error ? (
+                    <Alert tone="error" title="Could not update request">
+                      {getErrorMessage(amendMutation.error)}
+                    </Alert>
+                  ) : null}
+                  <TextField
+                    label="New quantity (enter 0 to cancel)"
+                    name="amendQuantity"
+                    type="number"
+                    min={0}
+                    max={10000}
+                    required
+                    value={amendQty}
+                    onChange={(e) => setAmendQty(e.target.value)}
+                  />
+                  <TextareaField
+                    label="Reason for change"
+                    name="amendReason"
+                    rows={2}
+                    maxLength={500}
+                    value={amendReason}
+                    onChange={(e) => setAmendReason(e.target.value)}
+                  />
+                  <Button
+                    type="submit"
+                    variant="secondary"
+                    disabled={amendMutation.pending}
+                  >
+                    {amendMutation.pending
+                      ? "Submitting…"
+                      : "Submit requirement change"}
+                  </Button>
+                </form>
+              </CardBody>
+            </Card>
+          ) : null}
         </div>
       </div>
 

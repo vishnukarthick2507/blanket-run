@@ -3,6 +3,7 @@
 import { ArrowRight, ClipboardCheck, Package, Warehouse } from "lucide-react";
 import { AllocationForm } from "@/components/centre/AllocationForm";
 import { ApproveRequestButton } from "@/components/centre/ApproveRequestButton";
+import { NgoWorkspace } from "@/components/centre/NgoWorkspace";
 import { RequestStatusBadge } from "@/components/donations/DonationStatusBadge";
 import { Alert } from "@/components/ui/Alert";
 import { ButtonLink } from "@/components/ui/Button";
@@ -56,6 +57,9 @@ export default function CentreOverviewPage() {
     }, [centreId]);
 
   if (!centreId) {
+    if (session?.role === "NGO_ADMIN") {
+      return <NgoWorkspace />;
+    }
     return (
       <>
         <PageHeader
@@ -63,9 +67,8 @@ export default function CentreOverviewPage() {
           title="No centre is linked yet"
         />
         <Alert tone="info" title="Centre assignment needed">
-          {session?.role === "NGO_ADMIN"
-            ? "NGO admin accounts do not automatically receive centre verification or inventory privileges. Platform staff must assign your membership to an approved centre and grant permissions separately."
-            : "Your account does not have an assigned collection centre. Ask a platform admin to link your membership to a centre."}
+          Your account does not have an assigned collection centre. Ask a
+          platform admin to link your membership to a centre.
         </Alert>
       </>
     );

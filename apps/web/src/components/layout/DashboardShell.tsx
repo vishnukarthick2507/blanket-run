@@ -5,6 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { Info, LogOut, Menu, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { BrandMark } from "@/components/layout/BrandMark";
+import { NotificationsPopover } from "@/components/layout/NotificationsPopover";
+import { PendingInvitationsBanner } from "@/components/auth/PendingInvitationsBanner";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { ROLE_LABELS } from "@/lib/domain/status";
@@ -174,6 +176,7 @@ export function DashboardShell({
             </div>
             {session ? (
               <div className="flex items-center gap-2">
+                <NotificationsPopover />
                 <StatusBadge
                   label={ROLE_LABELS[session.role]}
                   tone="green"
@@ -203,7 +206,10 @@ export function DashboardShell({
         </div>
 
         <main id="main" className="flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
-          <div className="mx-auto w-full max-w-6xl space-y-6">{children}</div>
+          <div className="mx-auto w-full max-w-6xl space-y-6">
+            <PendingInvitationsBanner />
+            {children}
+          </div>
         </main>
       </div>
     </div>

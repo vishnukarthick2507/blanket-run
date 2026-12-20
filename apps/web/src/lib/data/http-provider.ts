@@ -129,6 +129,18 @@ export function createHttpProvider(client: ApiClient): DataProvider {
     async approveRequest(requestId: string): Promise<ShelterRequest> {
       return api.approveRequest(requestId);
     },
+    async rejectRequest(
+      requestId: string,
+      reason?: string,
+    ): Promise<ShelterRequest> {
+      return api.rejectRequest(requestId, reason);
+    },
+    async amendRequest(requestId, input) {
+      return api.amendRequest(requestId, input);
+    },
+    async resolveAmendment(requestId, input) {
+      return api.resolveAmendment(requestId, input);
+    },
     async createAllocation(
       requestId,
       input,
@@ -184,6 +196,18 @@ export function createHttpProvider(client: ApiClient): DataProvider {
 
     async listOrganisations(): Promise<Paginated<Organisation>> {
       return toPaginated(await api.listOrganisations());
+    },
+    async listPublicOrganisations(query) {
+      return toPaginated(await api.listPublicOrganisations(query));
+    },
+    async listMyInvitations() {
+      return api.listMyInvitations();
+    },
+    async acceptInvitation(orgId: string) {
+      return api.acceptInvitation(orgId);
+    },
+    async listNotifications() {
+      return api.listNotifications();
     },
     async reviewOrganisation(orgId, input): Promise<Organisation> {
       return api.reviewOrganisation(orgId, input);

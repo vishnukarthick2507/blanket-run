@@ -7,6 +7,10 @@ export async function createAllocationHandler(event: APIGatewayProxyEventV2) {
   const ctx = getCtx();
   const principal = await getPrincipal(event);
   const requestId = pathParam(event, "requestId");
+  const idempotencyKey =
+    event.headers?.["x-idempotency-key"] ??
+    event.headers?.["X-Idempotency-Key"] ??
+    event.headers?.["idempotency-key"];
   const svc = new AllocationService(
     ctx.allocations,
     ctx.inventory,
@@ -14,10 +18,17 @@ export async function createAllocationHandler(event: APIGatewayProxyEventV2) {
     ctx.tasks,
     ctx.audit,
     ctx.authorizer,
+    ctx.idempotency,
+    ctx.workflow,
   );
   return json(
     201,
-    await svc.create(principal, requestId, parseJsonBody(event)),
+    await svc.create(
+      principal,
+      requestId,
+      parseJsonBody(event),
+      idempotencyKey,
+    ),
   );
 }
 
@@ -34,6 +45,8 @@ export async function cancelAllocationHandler(event: APIGatewayProxyEventV2) {
     ctx.tasks,
     ctx.audit,
     ctx.authorizer,
+    ctx.idempotency,
+    ctx.workflow,
   );
   return json(
     200,
@@ -58,6 +71,8 @@ export async function cancelTaskHandler(event: APIGatewayProxyEventV2) {
     ctx.tasks,
     ctx.audit,
     ctx.authorizer,
+    ctx.idempotency,
+    ctx.workflow,
   );
   return json(
     200,

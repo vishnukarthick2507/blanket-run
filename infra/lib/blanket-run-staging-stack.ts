@@ -190,8 +190,26 @@ export class BlanketRunStagingStack extends Stack {
         enforceSSL: true,
         versioned: true,
         removalPolicy: RemovalPolicy.DESTROY,
+        cors: [
+          {
+            allowedMethods: [
+              s3.HttpMethods.GET,
+              s3.HttpMethods.HEAD,
+              s3.HttpMethods.PUT,
+            ],
+            allowedOrigins,
+            allowedHeaders: ["*"],
+            maxAge: 3000,
+          },
+        ],
       },
     );
+
+    // ==================== Alerts topic ====================
+    this.alertTopic = new sns.Topic(this, "BlanketRunStagingAlerts", {
+      topicName: `blanket-run-alerts-${STAGE}`,
+      displayName: `Blanket Run Alerts (${STAGE})`,
+    });
 
     // ==================== Lambda functions ====================
     const apiLogGroup = new logs.LogGroup(
@@ -224,6 +242,7 @@ export class BlanketRunStagingStack extends Stack {
           COGNITO_USER_POOL_ID: this.userPool.userPoolId,
           COGNITO_CLIENT_ID: this.userPoolClient.userPoolClientId,
           EVIDENCE_BUCKET_NAME: this.evidenceBucket.bucketName,
+          ALERT_TOPIC_ARN: this.alertTopic.topicArn,
           ALLOWED_ORIGINS: allowedOrigins.join(","),
         },
       },
@@ -265,6 +284,19 @@ export class BlanketRunStagingStack extends Stack {
           sid: "StagingEvidenceEncryption",
           actions: ["kms:Decrypt", "kms:GenerateDataKey", "kms:DescribeKey"],
           resources: [this.evidenceKey.keyArn],
+        }),
+        new iam.PolicyStatement({
+          sid: "StagingAlertsPublish",
+          actions: ["sns:Publish"],
+          resources: [this.alertTopic.topicArn],
+        }),
+        new iam.PolicyStatement({
+          sid: "StagingCognitoRoleSync",
+          actions: [
+            "cognito-idp:AdminUpdateUserAttributes",
+            "cognito-idp:ListUsers",
+          ],
+          resources: [this.userPool.userPoolArn],
         }),
       ],
     });
@@ -399,10 +431,6 @@ export class BlanketRunStagingStack extends Stack {
     });
 
     // ==================== Alerts and alarms ====================
-    this.alertTopic = new sns.Topic(this, "BlanketRunStagingAlerts", {
-      topicName: `blanket-run-alerts-${STAGE}`,
-      displayName: `Blanket Run Alerts (${STAGE})`,
-    });
     const alarmAction = new cloudwatchActions.SnsAction(this.alertTopic);
     const addAlarm = (
       id: string,

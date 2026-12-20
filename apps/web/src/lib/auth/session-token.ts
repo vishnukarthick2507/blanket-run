@@ -34,6 +34,7 @@ export async function verifyIdToken(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<{
   userId: string;
+  name?: string | undefined;
   email?: string | undefined;
   role?: unknown;
   expiresAt: number;
@@ -65,8 +66,10 @@ export async function verifyIdToken(
     }
 
     const email = payload.email as string | undefined;
+    const name = typeof payload.name === "string" ? payload.name : undefined;
     return {
       userId: payload.sub as string,
+      ...(name !== undefined ? { name } : {}),
       ...(email !== undefined ? { email } : {}),
       role: payload["custom:role"],
       expiresAt: payload.exp * 1000,

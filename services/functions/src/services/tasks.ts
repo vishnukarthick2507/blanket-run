@@ -7,7 +7,10 @@ import {
 import { TaskRepository } from "../repositories/tasks.js";
 import { AllocationRepository } from "../repositories/allocations.js";
 import { InventoryRepository } from "../repositories/inventory.js";
-import { RequestRepository } from "../repositories/requests.js";
+import {
+  RequestRepository,
+  buildRequestUpdateItem,
+} from "../repositories/requests.js";
 import { AuditRepository } from "../repositories/audit.js";
 import {
   NotFoundError,
@@ -16,12 +19,24 @@ import {
   ForbiddenError,
 } from "../lib/errors.js";
 import type { Principal } from "../lib/auth.js";
+import { ResourceAuthorizer } from "../lib/authorization.js";
 import {
-  ResourceAuthorizer,
-  isPlatformAdmin,
-  hasActivePlatformAdminMembership,
-} from "../lib/authorization.js";
+  WorkflowRepository,
+  allocationUpdateItem,
+  auditPutItem,
+  balanceUpdateItem,
+  ledgerPutItem,
+  taskEventPutItem,
+  taskUpdateItem,
+  type TransactItem,
+} from "../repositories/workflows.js";
 import { randomUUID } from "node:crypto";
+
+const ALLOWED_TRANSITIONS: Record<string, string[]> = {
+  CLAIMED: ["PICKED_UP", "FAILED", "RETURNED"],
+  PICKED_UP: ["IN_TRANSIT", "FAILED", "RETURNED"],
+  IN_TRANSIT: ["AWAITING_RECEIPT_CONFIRMATION", "FAILED", "RETURNED"],
+};
 
 export class TaskService {
   constructor(
@@ -31,7 +46,12 @@ export class TaskService {
     private requests: RequestRepository,
     private audit: AuditRepository,
     private authorizer: ResourceAuthorizer,
+    private workflow?: WorkflowRepository,
   ) {}
+
+  private txAvailable(): boolean {
+    return Boolean(this.workflow && this.audit);
+  }
 
   async listOpen(principal: Principal) {
     await this.authorizer.requireVolunteerOrAdmin(principal);
@@ -112,12 +132,24 @@ export class TaskService {
     await this.authorizer.requireVolunteer(principal);
     if (t.status !== "OPEN") throw new ConflictError("Task is not open.");
     if (!principal.userId) throw new ForbiddenError();
-    await this.tasks.claim(
-      taskId,
-      principal.userId,
-      principal.email ?? principal.userId,
-      t.version,
-    );
+    try {
+      await this.tasks.claim(
+        taskId,
+        principal.userId,
+        principal.email ?? principal.userId,
+        t.version,
+      );
+    } catch (err: any) {
+      if (
+        err?.name === "ConditionalCheckFailedException" ||
+        err?.Code === "ConditionalCheckFailedException"
+      ) {
+        throw new ConflictError(
+          "Task has already been claimed by another volunteer.",
+        );
+      }
+      throw err;
+    }
     await this.tasks.appendEvent(
       taskId,
       "CLAIMED",
@@ -153,35 +185,86 @@ export class TaskService {
       if (!rp.success)
         throw new ValidationError("Invalid return payload.", rp.error.issues);
     }
-    const allowed = [
-      "PICKED_UP",
-      "IN_TRANSIT",
-      "AWAITING_RECEIPT_CONFIRMATION",
-      "FAILED",
-      "RETURNED",
-    ];
-    if (!allowed.includes(status))
-      throw new ValidationError("Status not allowed here.");
-    await this.tasks.updateStatus(taskId, status as any, t.version, {
-      notes: notes ?? null,
-    });
-    await this.tasks.appendEvent(
-      taskId,
-      status,
-      principal.userId,
-      new Date().toISOString(),
-      { notes },
-    );
+    const allowedNext = ALLOWED_TRANSITIONS[t.status] ?? [];
+    if (!allowedNext.includes(status)) {
+      throw new ConflictError(
+        `Cannot move task from ${t.status} to ${status}.`,
+      );
+    }
+    const now = new Date().toISOString();
+    if (this.txAvailable() && this.workflow) {
+      const items: TransactItem[] = [
+        taskUpdateItem(
+          this.workflow.table,
+          taskId,
+          { status, notes: notes ?? null },
+          t.version,
+        ),
+        taskEventPutItem(
+          this.workflow.table,
+          taskId,
+          status,
+          principal.userId,
+          now,
+          randomUUID(),
+          notes ? { notes } : undefined,
+        ),
+        auditPutItem(this.workflow.table, {
+          eventId: randomUUID(),
+          entityType: "TASK",
+          entityId: taskId,
+          actorUserId: principal.userId,
+          action: `TASK_${status}`,
+          outcome: "SUCCESS",
+          createdAt: now,
+          details: { previousStatus: t.status, status, notes },
+        }),
+      ];
+      await this.workflow.transact(
+        items,
+        "Task changed concurrently; status update was not applied.",
+      );
+    } else {
+      try {
+        await this.tasks.updateStatus(taskId, status as any, t.version, {
+          notes: notes ?? null,
+        });
+      } catch (err: any) {
+        if (
+          err?.name === "ConditionalCheckFailedException" ||
+          err?.Code === "ConditionalCheckFailedException"
+        ) {
+          throw new ConflictError(
+            "Task changed concurrently; status update was not applied.",
+          );
+        }
+        throw err;
+      }
+      await this.tasks.appendEvent(taskId, status, principal.userId, now, {
+        notes,
+      });
+      await this.audit.append({
+        eventId: randomUUID(),
+        entityType: "TASK",
+        entityId: taskId,
+        actorUserId: principal.userId,
+        action: `TASK_${status}`,
+        outcome: "SUCCESS",
+        createdAt: now,
+        details: { previousStatus: t.status, status, notes },
+      });
+    }
     return { taskId, status };
   }
 
   async receipt(principal: Principal, taskId: string, input: unknown) {
     const parsed = TaskReceiptSchema.safeParse(input);
-    if (!parsed.success)
+    if (!parsed.success) {
       throw new ValidationError(
         "Invalid receipt payload.",
         parsed.error.issues,
       );
+    }
     const t = await this.tasks.get(taskId);
     if (!t) throw new NotFoundError("Task not found.");
     await this.authorizer.requireShelterStaff(principal, t.shelterOrgId);
@@ -195,59 +278,154 @@ export class TaskService {
     }
     if (r.damagedQuantity > r.receivedQuantity)
       throw new ValidationError("Damaged cannot exceed received.");
-    // Move reserved -> delivered for received quantity
     const alloc = await this.allocations.get(t.requestId, t.allocationId);
-    if (alloc) {
-      const bal = await this.inventory.getBalance(
-        t.centreId,
-        t.itemType,
-        alloc.condition,
+    if (!alloc) throw new ConflictError("Allocation for task not found.");
+    const req = await this.requests.get(t.requestId);
+    if (!req) throw new NotFoundError("Request not found.");
+    const bal = await this.inventory.getBalance(
+      t.centreId,
+      t.itemType,
+      alloc.condition,
+    );
+    if (!bal) throw new ConflictError("Stock balance not found.");
+    if (bal.reservedQty < r.receivedQuantity) {
+      throw new ConflictError(
+        "Reserved stock is lower than the received quantity.",
       );
-      if (bal) {
-        await this.inventory.moveReservedToDelivered(
+    }
+    const now = new Date().toISOString();
+    const fulfilled =
+      req.fulfilledQuantity + (r.receivedQuantity - r.damagedQuantity);
+    const newStatus = (
+      fulfilled >= req.allocatedQuantity ? "FULFILLED" : req.status
+    ) as any;
+
+    if (this.txAvailable() && this.workflow) {
+      const table = this.workflow.table;
+      const items: TransactItem[] = [
+        taskUpdateItem(
+          table,
+          taskId,
+          {
+            status: "COMPLETED",
+            receivedQuantity: r.receivedQuantity,
+            missingQuantity: r.missingQuantity,
+            damagedQuantity: r.damagedQuantity,
+            notes: r.notes ?? null,
+          },
+          t.version,
+        ),
+        allocationUpdateItem(
+          table,
+          t.requestId,
+          t.allocationId,
+          { status: "DELIVERED" },
+          alloc.version,
+        ),
+        balanceUpdateItem(
+          table,
           t.centreId,
           t.itemType,
           alloc.condition,
-          r.receivedQuantity,
+          { reserved: -r.receivedQuantity, delivered: r.receivedQuantity },
           bal.version,
+        ),
+        buildRequestUpdateItem(
+          table,
+          t.requestId,
+          {
+            fulfilledQuantity: fulfilled,
+            allocatedQuantity: req.allocatedQuantity,
+            status: newStatus,
+          },
+          req.version,
+        ),
+        ledgerPutItem(table, {
+          centreId: t.centreId,
+          itemType: t.itemType,
+          condition: alloc.condition,
+          entryId: randomUUID(),
+          type: "DELIVERY",
+          quantityDelta: -r.receivedQuantity,
+          reference: taskId,
+          note: r.notes ?? "Shelter receipt confirmed",
+          actorUserId: principal.userId,
+          createdAt: now,
+          sortKeySuffix: `TASK-DELIVERY#${taskId}`,
+        }),
+        taskEventPutItem(
+          table,
+          taskId,
+          "COMPLETED",
+          principal.userId,
+          now,
+          randomUUID(),
+          { ...r },
+        ),
+        auditPutItem(table, {
+          eventId: randomUUID(),
+          entityType: "TASK",
+          entityId: taskId,
+          actorUserId: principal.userId,
+          action: "TASK_RECEIPT_CONFIRMED",
+          outcome: "SUCCESS",
+          createdAt: now,
+          details: {
+            receivedQuantity: r.receivedQuantity,
+            missingQuantity: r.missingQuantity,
+            damagedQuantity: r.damagedQuantity,
+          },
+        }),
+      ];
+      await this.workflow.transact(
+        items,
+        "Task, allocation, request or stock changed concurrently; receipt was not recorded.",
+      );
+      return { taskId, status: "COMPLETED" };
+    }
+
+    // Legacy non-transaction fallback.
+    try {
+      await this.inventory.moveReservedToDelivered(
+        t.centreId,
+        t.itemType,
+        alloc.condition,
+        r.receivedQuantity,
+        bal.version,
+      );
+      await this.tasks.updateStatus(taskId, "COMPLETED", t.version, {
+        receivedQuantity: r.receivedQuantity,
+        missingQuantity: r.missingQuantity,
+        damagedQuantity: r.damagedQuantity,
+        notes: r.notes ?? null,
+      });
+    } catch (err: any) {
+      if (
+        err?.name === "ConditionalCheckFailedException" ||
+        err?.Code === "ConditionalCheckFailedException"
+      ) {
+        throw new ConflictError(
+          "Task or stock changed concurrently; receipt was not recorded.",
         );
       }
+      throw err;
     }
-    await this.tasks.updateStatus(taskId, "COMPLETED", t.version, {
-      receivedQuantity: r.receivedQuantity,
-      missingQuantity: r.missingQuantity,
-      damagedQuantity: r.damagedQuantity,
-      notes: r.notes ?? null,
-    });
-    if (alloc) {
-      await this.allocations.updateStatus(
-        t.requestId,
-        t.allocationId,
-        "DELIVERED",
-        alloc.version,
-      );
-    }
-    const req = await this.requests.get(t.requestId);
-    if (req && alloc) {
-      const fulfilled =
-        req.fulfilledQuantity + (r.receivedQuantity - r.damagedQuantity);
-      const newStatus =
-        fulfilled >= req.allocatedQuantity ? "FULFILLED" : req.status;
-      await this.requests.updateStatus(
-        t.requestId,
-        newStatus as any,
-        req.allocatedQuantity,
-        fulfilled,
-        req.version,
-      );
-    }
-    await this.tasks.appendEvent(
-      taskId,
-      "COMPLETED",
-      principal.userId,
-      new Date().toISOString(),
-      { ...r },
+    await this.allocations.updateStatus(
+      t.requestId,
+      t.allocationId,
+      "DELIVERED",
+      alloc.version,
     );
+    await this.requests.updateStatus(
+      t.requestId,
+      newStatus,
+      req.allocatedQuantity,
+      fulfilled,
+      req.version,
+    );
+    await this.tasks.appendEvent(taskId, "COMPLETED", principal.userId, now, {
+      ...r,
+    });
     await this.audit.append({
       eventId: randomUUID(),
       entityType: "TASK",
@@ -255,24 +433,30 @@ export class TaskService {
       actorUserId: principal.userId,
       action: "TASK_RECEIPT_CONFIRMED",
       outcome: "SUCCESS",
-      createdAt: new Date().toISOString(),
+      createdAt: now,
     });
     return { taskId, status: "COMPLETED" };
   }
 
   async returnVerify(principal: Principal, taskId: string, input: unknown) {
     const parsed = ReturnVerificationSchema.safeParse(input);
-    if (!parsed.success)
+    if (!parsed.success) {
       throw new ValidationError(
         "Invalid return verification payload.",
         parsed.error.issues,
       );
+    }
     const t = await this.tasks.get(taskId);
     if (!t) throw new NotFoundError("Task not found.");
     await this.authorizer.requireCentreStaff(principal, t.centreId);
     if (t.status !== "RETURNED")
       throw new ConflictError("Task is not RETURNED.");
     if (t.returnVerifiedAt) throw new ConflictError("Return already verified.");
+    if (t.expectedQuantity === 0) {
+      throw new ConflictError(
+        "This task's goods are tracked by a pending amendment return. Verify that pending return instead.",
+      );
+    }
     const v = parsed.data;
     if (v.usableQuantity + v.damagedQuantity !== v.receivedQuantity) {
       throw new ValidationError("Usable + damaged must equal received.");
@@ -287,90 +471,212 @@ export class TaskService {
       throw new ValidationError("Notes required for missing/damaged.");
     }
     const alloc = await this.allocations.get(t.requestId, t.allocationId);
-    // Stock accounting: reserved -= expected; available += usable.
-    if (alloc) {
-      const bal = await this.inventory.getBalance(
-        t.centreId,
-        t.itemType,
-        alloc.condition,
+    if (!alloc) throw new ConflictError("Allocation for task not found.");
+    const req = await this.requests.get(t.requestId);
+    if (!req) throw new NotFoundError("Request not found.");
+    const bal = await this.inventory.getBalance(
+      t.centreId,
+      t.itemType,
+      alloc.condition,
+    );
+    if (!bal) throw new ConflictError("Stock balance not found.");
+    if (bal.reservedQty < t.expectedQuantity) {
+      throw new ConflictError(
+        "Reserved stock is lower than the expected return quantity.",
       );
-      if (bal) {
-        await this.inventory.adjustAvailableAndReserved(
+    }
+    const now = new Date().toISOString();
+    const newAllocated = Math.max(
+      0,
+      req.allocatedQuantity - t.expectedQuantity,
+    );
+    const newStatus = (
+      newAllocated >= req.quantity
+        ? "FULLY_ALLOCATED"
+        : newAllocated > 0
+          ? "PARTIALLY_ALLOCATED"
+          : "APPROVED"
+    ) as any;
+
+    if (this.txAvailable() && this.workflow) {
+      const table = this.workflow.table;
+      const items: TransactItem[] = [
+        taskUpdateItem(
+          table,
+          taskId,
+          {
+            returnVerifiedAt: now,
+            returnUsableQuantity: v.usableQuantity,
+            returnDamagedQuantity: v.damagedQuantity,
+            returnMissingQuantity: v.missingQuantity,
+          },
+          t.version,
+        ),
+        allocationUpdateItem(
+          table,
+          t.requestId,
+          t.allocationId,
+          { status: "RELEASED" },
+          alloc.version,
+        ),
+        balanceUpdateItem(
+          table,
           t.centreId,
           t.itemType,
           alloc.condition,
-          v.usableQuantity,
-          -t.expectedQuantity,
+          { available: v.usableQuantity, reserved: -t.expectedQuantity },
           bal.version,
+        ),
+        ledgerPutItem(table, {
+          centreId: t.centreId,
+          itemType: t.itemType,
+          condition: alloc.condition,
+          entryId: randomUUID(),
+          type: "RETURN",
+          quantityDelta: v.usableQuantity,
+          reference: taskId,
+          ...(v.notes !== undefined ? { note: v.notes } : {}),
+          actorUserId: principal.userId,
+          createdAt: now,
+          sortKeySuffix: `TASK-RETURN#${taskId}`,
+        }),
+        buildRequestUpdateItem(
+          table,
+          t.requestId,
+          {
+            allocatedQuantity: newAllocated,
+            fulfilledQuantity: req.fulfilledQuantity,
+            status: newStatus,
+          },
+          req.version,
+        ),
+        taskEventPutItem(
+          table,
+          taskId,
+          "RETURN_VERIFIED",
+          principal.userId,
+          now,
+          randomUUID(),
+          { ...v },
+        ),
+        auditPutItem(table, {
+          eventId: randomUUID(),
+          entityType: "TASK",
+          entityId: taskId,
+          actorUserId: principal.userId,
+          action: "TASK_RETURN_VERIFIED",
+          outcome: "SUCCESS",
+          createdAt: now,
+          details: {
+            usableQuantity: v.usableQuantity,
+            damagedQuantity: v.damagedQuantity,
+            missingQuantity: v.missingQuantity,
+          },
+        }),
+      ];
+      const writeOff = v.damagedQuantity + v.missingQuantity;
+      if (writeOff > 0) {
+        items.push(
+          ledgerPutItem(table, {
+            centreId: t.centreId,
+            itemType: t.itemType,
+            condition: alloc.condition,
+            entryId: randomUUID(),
+            type: "WRITE_OFF",
+            quantityDelta: -writeOff,
+            reference: taskId,
+            ...(v.notes !== undefined ? { note: v.notes } : {}),
+            actorUserId: principal.userId,
+            createdAt: now,
+            sortKeySuffix: `TASK-WRITEOFF#${taskId}`,
+          }),
         );
       }
+      await this.workflow.transact(
+        items,
+        "Task, allocation, request or stock changed concurrently; return verification was not applied.",
+      );
+      return {
+        taskId,
+        status: "RETURNED",
+        returnVerifiedAt: now,
+      };
+    }
+
+    // Legacy non-transaction fallback.
+    try {
+      await this.inventory.adjustAvailableAndReserved(
+        t.centreId,
+        t.itemType,
+        alloc.condition,
+        v.usableQuantity,
+        -t.expectedQuantity,
+        bal.version,
+      );
+      await this.tasks.updateStatus(taskId, "RETURNED", t.version, {
+        returnVerifiedAt: now,
+        returnUsableQuantity: v.usableQuantity,
+        returnDamagedQuantity: v.damagedQuantity,
+        returnMissingQuantity: v.missingQuantity,
+      });
+    } catch (err: any) {
+      if (
+        err?.name === "ConditionalCheckFailedException" ||
+        err?.Code === "ConditionalCheckFailedException"
+      ) {
+        throw new ConflictError(
+          "Task or stock changed concurrently; return verification was not applied.",
+        );
+      }
+      throw err;
     }
     await this.inventory.appendLedger({
       centreId: t.centreId,
       itemType: t.itemType,
-      condition: alloc?.condition ?? "GOOD",
+      condition: alloc.condition,
       entryId: randomUUID(),
       type: "RETURN",
       quantityDelta: v.usableQuantity,
       reference: taskId,
       ...(v.notes !== undefined ? { note: v.notes } : {}),
       actorUserId: principal.userId,
-      createdAt: new Date().toISOString(),
+      createdAt: now,
     });
     if (v.damagedQuantity > 0 || v.missingQuantity > 0) {
       await this.inventory.appendLedger({
         centreId: t.centreId,
         itemType: t.itemType,
-        condition: alloc?.condition ?? "GOOD",
+        condition: alloc.condition,
         entryId: randomUUID(),
         type: "WRITE_OFF",
         quantityDelta: -(v.damagedQuantity + v.missingQuantity),
         reference: taskId,
         ...(v.notes !== undefined ? { note: v.notes } : {}),
         actorUserId: principal.userId,
-        createdAt: new Date().toISOString(),
+        createdAt: now,
       });
     }
-    await this.tasks.updateStatus(taskId, "RETURNED", t.version, {
-      returnVerifiedAt: new Date().toISOString(),
-      returnUsableQuantity: v.usableQuantity,
-      returnDamagedQuantity: v.damagedQuantity,
-      returnMissingQuantity: v.missingQuantity,
-    });
-    if (alloc) {
-      await this.allocations.updateStatus(
-        t.requestId,
-        t.allocationId,
-        "RELEASED",
-        alloc.version,
-      );
-    }
-    const req = await this.requests.get(t.requestId);
-    if (req && alloc) {
-      const newAllocated = Math.max(
-        0,
-        req.allocatedQuantity - t.expectedQuantity,
-      );
-      const newStatus =
-        newAllocated >= req.quantity
-          ? "FULLY_ALLOCATED"
-          : newAllocated > 0
-            ? "PARTIALLY_ALLOCATED"
-            : "APPROVED";
-      await this.requests.updateStatus(
-        t.requestId,
-        newStatus as any,
-        newAllocated,
-        req.fulfilledQuantity,
-        req.version,
-      );
-    }
+    await this.allocations.updateStatus(
+      t.requestId,
+      t.allocationId,
+      "RELEASED",
+      alloc.version,
+    );
+    await this.requests.updateStatus(
+      t.requestId,
+      newStatus,
+      newAllocated,
+      req.fulfilledQuantity,
+      req.version,
+    );
     await this.tasks.appendEvent(
       taskId,
       "RETURN_VERIFIED",
       principal.userId,
-      new Date().toISOString(),
-      { ...v },
+      now,
+      {
+        ...v,
+      },
     );
     await this.audit.append({
       eventId: randomUUID(),
@@ -379,12 +685,12 @@ export class TaskService {
       actorUserId: principal.userId,
       action: "TASK_RETURN_VERIFIED",
       outcome: "SUCCESS",
-      createdAt: new Date().toISOString(),
+      createdAt: now,
     });
     return {
       taskId,
       status: "RETURNED",
-      returnVerifiedAt: new Date().toISOString(),
+      returnVerifiedAt: now,
     };
   }
 }

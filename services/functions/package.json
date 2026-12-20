@@ -16,6 +16,7 @@
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.1193.0",
     "@aws-sdk/client-dynamodb": "^3.1193.0",
+    "@aws-sdk/client-sns": "^3.1194.0",
     "@aws-sdk/lib-dynamodb": "^3.1193.0",
     "@blanket-run/shared": "workspace:^",
     "jose": "^6.3.1"

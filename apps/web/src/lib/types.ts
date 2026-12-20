@@ -185,6 +185,23 @@ export interface Allocation {
   updatedAt: string;
 }
 
+export interface PendingAmendment {
+  requestedQuantity: number;
+  reason: string;
+  requestedBy: string;
+  requestedAt: string;
+  status:
+    | "PENDING_APPROVAL"
+    | "APPROVED_RETURN"
+    | "APPROVED_REASSIGN"
+    | "APPROVED_PLAN"
+    | "REJECTED_CONTINUE";
+  resolvedBy?: string;
+  resolvedAt?: string;
+  decision?: string;
+  resolutionNotes?: string;
+}
+
 export interface ShelterRequest {
   requestId: string;
   shelterOrgId: string;
@@ -198,9 +215,34 @@ export interface ShelterRequest {
   notes?: string;
   allocatedQuantity: number;
   fulfilledQuantity: number;
+  pendingAmendment?: PendingAmendment | null;
   allocations: Allocation[];
   createdAt: string;
   updatedAt: string;
+}
+
+export interface NotificationRecord {
+  notificationId: string;
+  recipientKey: string;
+  type: string;
+  title: string;
+  message: string;
+  entityType?: string;
+  entityId?: string;
+  read: boolean;
+  snsPublished: boolean;
+  createdAt: string;
+}
+
+export interface InvitationRecord {
+  userId: string;
+  orgId: string;
+  orgName: string;
+  orgType?: OrganisationType;
+  role: Role;
+  status: "INVITED" | "ACTIVE" | "SUSPENDED" | "REVOKED";
+  centreId?: string;
+  shelterId?: string;
 }
 
 export type TaskStatus =

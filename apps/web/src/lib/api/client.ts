@@ -147,10 +147,28 @@ function parseErrorBody(body: unknown): {
 export function createApiClient(config: ApiClientConfig): ApiClient {
   const baseUrl = config.baseUrl?.trim().replace(/\/+$/, "") || undefined;
   const fetchImpl = config.fetchImpl ?? fetch;
+  let inflightRefresh: Promise<boolean> | null = null;
+
+  async function tryRefreshSession(): Promise<boolean> {
+    if (baseUrl !== "/api/proxy") return false;
+    if (!inflightRefresh) {
+      inflightRefresh = fetchImpl("/api/auth/refresh", {
+        method: "POST",
+        cache: "no-store",
+      })
+        .then((res) => res.ok)
+        .catch(() => false)
+        .finally(() => {
+          inflightRefresh = null;
+        });
+    }
+    return inflightRefresh;
+  }
 
   async function request<T>(
     path: string,
     options: ApiRequestOptions = {},
+    retriedAfterRefresh = false,
   ): Promise<ApiEnvelope<T>> {
     if (!baseUrl) {
       throw new ApiError({
@@ -207,6 +225,12 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
     }
 
     if (!response.ok) {
+      if (response.status === 401 && !retriedAfterRefresh) {
+        const refreshed = await tryRefreshSession();
+        if (refreshed) {
+          return request<T>(path, options, true);
+        }
+      }
       const parsed = parseErrorBody(body);
       throw new ApiError({
         code: parsed.code,

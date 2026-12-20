@@ -12,6 +12,10 @@ import { RequestRepository } from "../repositories/requests.js";
 import { AllocationRepository } from "../repositories/allocations.js";
 import { TaskRepository } from "../repositories/tasks.js";
 import { EvidenceRepository } from "../repositories/evidence.js";
+import { NotificationRepository } from "../repositories/notifications.js";
+import { WorkflowRepository } from "../repositories/workflows.js";
+import { PendingReturnRepository } from "../repositories/pending-returns.js";
+import { OutboxRepository } from "../repositories/outbox.js";
 
 export function buildContext() {
   const config = getConfig();
@@ -32,5 +36,9 @@ export function buildContext() {
     allocations: new AllocationRepository(client, config.tableName),
     tasks: new TaskRepository(client, config.tableName),
     evidence: new EvidenceRepository(client, config.tableName),
+    notifications: new NotificationRepository(client, config.tableName),
+    workflow: new WorkflowRepository(client, config.tableName),
+    pendingReturns: new PendingReturnRepository(client, config.tableName),
+    outbox: new OutboxRepository(client, config.tableName),
   };
 }

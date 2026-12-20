@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { cognitoSignIn } from "@/lib/auth/cognito";
+import { fetchSessionScope } from "@/lib/auth/enrich-session";
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as {
@@ -14,17 +15,18 @@ export async function POST(request: Request) {
   }
   try {
     const session = await cognitoSignIn(body.email, body.password);
+    const scope = session.token ? await fetchSessionScope(session.token) : {};
     const response = NextResponse.json({
       ok: true,
       userId: session.userId,
-      name: session.name,
+      name: scope.name ?? session.name,
       email: session.email,
-      role: session.role,
-      orgId: session.orgId,
-      centreId: session.centreId,
-      centreName: session.centreName,
-      shelterId: session.shelterId,
-      shelterName: session.shelterName,
+      role: scope.role ?? session.role,
+      orgId: scope.orgId ?? session.orgId,
+      centreId: scope.centreId ?? session.centreId,
+      centreName: scope.centreName ?? session.centreName,
+      shelterId: scope.shelterId ?? session.shelterId,
+      shelterName: scope.shelterName ?? session.shelterName,
       expiresAt: session.expiresAt,
     });
     const cookieOpts = {

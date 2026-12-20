@@ -44,6 +44,11 @@ export function VolunteerTaskDetail({ taskId }: { taskId: string }) {
   const [notes, setNotes] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
+  const [uploadingEvidence, setUploadingEvidence] = useState(false);
+  const [uploadedEvidenceId, setUploadedEvidenceId] = useState<string | null>(
+    null,
+  );
   const mutation = useMutation();
 
   if (loading) return <LoadingState label="Loading delivery task…" />;
@@ -114,6 +119,63 @@ export function VolunteerTaskDetail({ taskId }: { taskId: string }) {
   const onSubmitStatus = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (nextAction) await runStatusUpdate(nextAction);
+  };
+
+  const onUploadEvidence = async () => {
+    if (!evidenceFile) return;
+    setNotice(null);
+    setValidationError(null);
+    const allowedTypes = new Set([
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "application/pdf",
+    ]);
+    if (!allowedTypes.has(evidenceFile.type)) {
+      setValidationError("Upload a JPEG, PNG, WebP image or PDF.");
+      return;
+    }
+    if (evidenceFile.size > 5 * 1024 * 1024) {
+      setValidationError("File must be 5 MB or smaller.");
+      return;
+    }
+    setUploadingEvidence(true);
+    try {
+      const provider = getDataProvider();
+      const purpose =
+        task.status === "RETURNED" ? "RETURN_EVIDENCE" : "DELIVERY_EVIDENCE";
+      const contentType = evidenceFile.type as
+        "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
+      const presigned = await provider.presignUpload({
+        purpose,
+        contentType,
+        sizeBytes: evidenceFile.size,
+        taskId: task.taskId,
+      });
+      const putRes = await fetch(presigned.uploadUrl, {
+        method: "PUT",
+        headers: presigned.requiredHeaders,
+        body: evidenceFile,
+      });
+      if (!putRes.ok) {
+        throw new Error(`Upload failed (${putRes.status}).`);
+      }
+      const confirmed = await provider.confirmUpload({
+        purpose,
+        objectKey: presigned.objectKey,
+        contentType,
+        sizeBytes: evidenceFile.size,
+        taskId: task.taskId,
+      });
+      setUploadedEvidenceId(confirmed.evidenceId);
+      setEvidenceFile(null);
+      setNotice("Delivery evidence uploaded and verified.");
+      reload();
+    } catch (err) {
+      setValidationError(getErrorMessage(err));
+    } finally {
+      setUploadingEvidence(false);
+    }
   };
 
   return (
@@ -269,6 +331,37 @@ export function VolunteerTaskDetail({ taskId }: { taskId: string }) {
                 <Lock aria-hidden className="mt-0.5 size-3.5 shrink-0" />
                 Only the destination shelter can mark this delivery as complete.
               </p>
+            ) : null}
+
+            {!isOpen ? (
+              <div className="border-t border-cream-200 pt-4 space-y-3">
+                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-ink-500">
+                  Delivery evidence
+                </p>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  aria-label="Upload delivery evidence"
+                  onChange={(e) => setEvidenceFile(e.target.files?.[0] ?? null)}
+                  className="block w-full text-xs text-ink-600 file:mr-3 file:rounded-full file:border-0 file:bg-forest-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-forest-800 hover:file:bg-forest-100"
+                />
+                {evidenceFile ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={uploadingEvidence}
+                    onClick={() => void onUploadEvidence()}
+                  >
+                    {uploadingEvidence ? "Uploading…" : "Upload delivery proof"}
+                  </Button>
+                ) : null}
+                {uploadedEvidenceId ? (
+                  <p className="text-xs text-forest-700">
+                    Evidence recorded ({uploadedEvidenceId}).
+                  </p>
+                ) : null}
+              </div>
             ) : null}
           </CardBody>
         </Card>

@@ -1,17 +1,21 @@
 "use client";
 
+import { useState, type FormEvent } from "react";
 import { Building2 } from "lucide-react";
 import { OrganisationReviewForm } from "@/components/admin/OrganisationReviewForm";
 import { Alert } from "@/components/ui/Alert";
+import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/Feedback";
+import { SelectField, TextField, TextareaField } from "@/components/ui/Field";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { getErrorMessage } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/AuthContext";
-import { getDataProvider, isMockDataSource } from "@/lib/data";
+import { getDataProvider } from "@/lib/data";
 import { ORG_APPROVAL, ORG_TYPE_LABELS } from "@/lib/domain/status";
-import { useResource } from "@/lib/hooks/useResource";
-import type { Organisation, Paginated } from "@/lib/types";
+import { useMutation, useResource } from "@/lib/hooks/useResource";
+import type { Organisation, OrganisationType, Paginated } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 
 export default function OrganisationApprovalsPage() {
@@ -20,6 +24,35 @@ export default function OrganisationApprovalsPage() {
     () => getDataProvider().listOrganisations(),
     [session?.userId],
   );
+  const [name, setName] = useState("");
+  const [type, setType] = useState<OrganisationType>("COLLECTION_CENTRE");
+  const [city, setCity] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [description, setDescription] = useState("");
+  const [createNotice, setCreateNotice] = useState<string | null>(null);
+  const createMutation = useMutation();
+
+  const onCreateOrg = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setCreateNotice(null);
+    const created = await createMutation.run(() =>
+      getDataProvider().createOrganisation({
+        name: name.trim(),
+        type,
+        city: city.trim(),
+        contactEmail: contactEmail.trim(),
+        ...(description.trim() ? { description: description.trim() } : {}),
+      }),
+    );
+    if (created) {
+      setCreateNotice(`Organisation "${created.name}" created as PENDING.`);
+      setName("");
+      setCity("");
+      setContactEmail("");
+      setDescription("");
+      reload();
+    }
+  };
 
   const organisations = data?.items ?? [];
   const pending = organisations.filter(
@@ -37,12 +70,74 @@ export default function OrganisationApprovalsPage() {
         description="Collection centres, shelters, and NGOs need platform approval before they can operate. Registration does not grant access automatically."
       />
 
-      {!isMockDataSource() ? (
-        <Alert tone="info" title="Awaiting backend approval">
-          Listing and reviewing organisations use proposed admin endpoints that
-          are not in the /v1 contract yet.
-        </Alert>
-      ) : null}
+      <Card>
+        <CardHeader
+          title="Register a new organisation"
+          description="Create a collection centre, shelter, or NGO. New organisations start as PENDING until approved."
+        />
+        <CardBody>
+          <form onSubmit={onCreateOrg} className="grid gap-4 sm:grid-cols-2">
+            {createNotice ? (
+              <div className="sm:col-span-2">
+                <Alert tone="success">{createNotice}</Alert>
+              </div>
+            ) : null}
+            {createMutation.error ? (
+              <div className="sm:col-span-2">
+                <Alert tone="error" title="Could not create organisation">
+                  {getErrorMessage(createMutation.error)}
+                </Alert>
+              </div>
+            ) : null}
+            <TextField
+              label="Organisation name"
+              name="orgName"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <SelectField
+              label="Organisation type"
+              name="orgType"
+              value={type}
+              onChange={(e) => setType(e.target.value as OrganisationType)}
+            >
+              <option value="COLLECTION_CENTRE">Collection centre</option>
+              <option value="SHELTER">Shelter</option>
+              <option value="NGO">NGO</option>
+            </SelectField>
+            <TextField
+              label="City"
+              name="orgCity"
+              required
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+            />
+            <TextField
+              label="Contact email"
+              name="orgEmail"
+              type="email"
+              required
+              value={contactEmail}
+              onChange={(e) => setContactEmail(e.target.value)}
+            />
+            <div className="sm:col-span-2">
+              <TextareaField
+                label="Description (optional)"
+                name="orgDescription"
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Button type="submit" disabled={createMutation.pending}>
+                {createMutation.pending ? "Creating…" : "Create organisation"}
+              </Button>
+            </div>
+          </form>
+        </CardBody>
+      </Card>
 
       {loading ? (
         <LoadingState label="Loading organisations…" />

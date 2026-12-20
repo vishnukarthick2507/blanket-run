@@ -21,16 +21,21 @@ import * as A from "./handlers/allocations.js";
 import * as T from "./handlers/tasks.js";
 import * as Ad from "./handlers/admin.js";
 import * as Up from "./handlers/uploads.js";
+import * as N from "./handlers/notifications.js";
 
 function buildRouter(): Router {
   const r = new Router();
   r.add("GET", "/v1/health", H.healthHandler);
 
-  // Users
+  // Users & Invitations
   r.add("GET", "/v1/me", U.getMeHandler);
   r.add("PATCH", "/v1/me", U.patchMeHandler);
+  r.add("GET", "/v1/me/invitations", M.listMyInvitationsHandler);
+  r.add("POST", "/v1/me/invitations/{orgId}/accept", M.acceptInvitationHandler);
+  r.add("GET", "/v1/notifications", N.listNotificationsHandler);
 
   // Organisations
+  r.add("GET", "/v1/organisations", O.listOrganisationsHandler);
   r.add("POST", "/v1/organisations", O.createOrganisationHandler);
   r.add("GET", "/v1/organisations/{orgId}", O.getOrganisationHandler);
   r.add(
@@ -96,6 +101,18 @@ function buildRouter(): Router {
   r.add("POST", "/v1/requests", R.createRequestHandler);
   r.add("GET", "/v1/requests", R.listRequestsByStatusHandler);
   r.add("GET", "/v1/requests/{requestId}", R.getRequestHandler);
+  r.add("PATCH", "/v1/requests/{requestId}", R.amendRequestHandler);
+  r.add("POST", "/v1/requests/{requestId}/amend", R.amendRequestHandler);
+  r.add(
+    "POST",
+    "/v1/requests/{requestId}/amendments/resolve",
+    R.resolveAmendmentHandler,
+  );
+  r.add(
+    "POST",
+    "/v1/requests/{requestId}/returns/{returnId}/verify",
+    R.verifyPendingReturnHandler,
+  );
   r.add("POST", "/v1/requests/{requestId}/approve", R.approveRequestHandler);
   r.add("POST", "/v1/requests/{requestId}/reject", R.rejectRequestHandler);
   r.add("GET", "/v1/shelters/{orgId}/requests", R.listRequestsByShelterHandler);

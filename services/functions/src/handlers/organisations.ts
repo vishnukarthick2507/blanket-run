@@ -25,6 +25,25 @@ export async function getOrganisationHandler(event: APIGatewayProxyEventV2) {
   return json(200, await svc.get(pathParam(event, "orgId")));
 }
 
+export async function listOrganisationsHandler(event: APIGatewayProxyEventV2) {
+  const ctx = getCtx();
+  await getPrincipal(event);
+  const svc = new OrganisationService(
+    ctx.organisations,
+    ctx.memberships,
+    ctx.audit,
+  );
+  const all = await svc.listAll();
+  const typeFilter = event.queryStringParameters?.type;
+  const statusFilter = event.queryStringParameters?.status;
+  const items = all.filter((o) => {
+    if (typeFilter && o.type !== typeFilter) return false;
+    if (statusFilter && o.approvalStatus !== statusFilter) return false;
+    return true;
+  });
+  return json(200, { items });
+}
+
 export async function listPendingOrgsHandler(event: APIGatewayProxyEventV2) {
   const ctx = getCtx();
   const principal = await getPrincipal(event);

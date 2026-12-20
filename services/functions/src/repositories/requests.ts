@@ -5,6 +5,7 @@ import {
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import type { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import type { TransactItem } from "./workflows.js";
 
 export type RequestStatus =
   | "SUBMITTED"
@@ -15,6 +16,23 @@ export type RequestStatus =
   | "FULLY_ALLOCATED"
   | "FULFILLED"
   | "CANCELLED";
+
+export interface PendingAmendment {
+  requestedQuantity: number;
+  reason: string;
+  requestedBy: string;
+  requestedAt: string;
+  status:
+    | "PENDING_APPROVAL"
+    | "APPROVED_RETURN"
+    | "APPROVED_REASSIGN"
+    | "APPROVED_PLAN"
+    | "REJECTED_CONTINUE";
+  resolvedBy?: string;
+  resolvedAt?: string;
+  decision?: string;
+  resolutionNotes?: string;
+}
 
 export interface ShelterRequest {
   requestId: string;
@@ -28,9 +46,93 @@ export interface ShelterRequest {
   status: RequestStatus;
   allocatedQuantity: number;
   fulfilledQuantity: number;
+  pendingAmendment?: PendingAmendment | null;
   createdAt: string;
   updatedAt: string;
   version: number;
+}
+
+export type RequestUpdate = Partial<
+  Pick<
+    ShelterRequest,
+    | "quantity"
+    | "urgency"
+    | "neededBy"
+    | "deliveryArea"
+    | "notes"
+    | "status"
+    | "allocatedQuantity"
+    | "fulfilledQuantity"
+    | "pendingAmendment"
+  >
+>;
+
+/** Builds the conditional Update item used both standalone and inside a
+ * DynamoDB transaction so request version checks are always enforced. */
+export function buildRequestUpdateItem(
+  tableName: string,
+  requestId: string,
+  updates: RequestUpdate,
+  version: number,
+): TransactItem {
+  const now = new Date().toISOString();
+  const sets: string[] = ["updatedAt = :u", "version = :nv"];
+  const values: Record<string, unknown> = {
+    ":u": now,
+    ":v": version,
+    ":nv": version + 1,
+  };
+  const names: Record<string, string> = {};
+  if (updates.quantity !== undefined) {
+    sets.push("quantity = :q");
+    values[":q"] = updates.quantity;
+  }
+  if (updates.urgency !== undefined) {
+    sets.push("urgency = :urg");
+    values[":urg"] = updates.urgency;
+  }
+  if (updates.neededBy !== undefined) {
+    sets.push("neededBy = :nb");
+    values[":nb"] = updates.neededBy;
+  }
+  if (updates.deliveryArea !== undefined) {
+    sets.push("deliveryArea = :da");
+    values[":da"] = updates.deliveryArea;
+  }
+  if (updates.notes !== undefined) {
+    sets.push("notes = :n");
+    values[":n"] = updates.notes;
+  }
+  if (updates.status !== undefined) {
+    sets.push("#s = :s", "GSI1PK = :gpk");
+    names["#s"] = "status";
+    values[":s"] = updates.status;
+    values[":gpk"] = `REQUEST#STATUS#${updates.status}`;
+  }
+  if (updates.allocatedQuantity !== undefined) {
+    sets.push("allocatedQuantity = :aq");
+    values[":aq"] = updates.allocatedQuantity;
+  }
+  if (updates.fulfilledQuantity !== undefined) {
+    sets.push("fulfilledQuantity = :fq");
+    values[":fq"] = updates.fulfilledQuantity;
+  }
+  if (updates.pendingAmendment !== undefined) {
+    sets.push("pendingAmendment = :pa");
+    values[":pa"] = updates.pendingAmendment;
+  }
+  return {
+    Update: {
+      TableName: tableName,
+      Key: { PK: `REQUEST#${requestId}`, SK: "META" },
+      UpdateExpression: `SET ${sets.join(", ")}`,
+      ConditionExpression: "version = :v",
+      ...(Object.keys(names).length > 0
+        ? { ExpressionAttributeNames: names }
+        : {}),
+      ExpressionAttributeValues: values,
+    },
+  };
 }
 
 export class RequestRepository {
@@ -96,6 +198,20 @@ export class RequestRepository {
         },
       }),
     );
+  }
+
+  async updateDetails(
+    requestId: string,
+    updates: RequestUpdate,
+    version: number,
+  ): Promise<void> {
+    const item = buildRequestUpdateItem(
+      this.tableName,
+      requestId,
+      updates,
+      version,
+    );
+    await this.client.send(new UpdateCommand(item.Update as any));
   }
 
   async listByShelter(shelterOrgId: string): Promise<ShelterRequest[]> {

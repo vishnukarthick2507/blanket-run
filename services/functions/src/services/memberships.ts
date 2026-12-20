@@ -1,4 +1,9 @@
 import {
+  AdminUpdateUserAttributesCommand,
+  CognitoIdentityProviderClient,
+  ListUsersCommand,
+} from "@aws-sdk/client-cognito-identity-provider";
+import {
   MembershipAssignSchema,
   MembershipActivationSchema,
   MembershipUpdateSchema,
@@ -26,6 +31,38 @@ export class MembershipService {
     private orgs: OrganisationRepository,
     private audit: AuditRepository,
   ) {}
+
+  private async syncCognitoRole(usernameOrEmail: string, role: string) {
+    const userPoolId = process.env.COGNITO_USER_POOL_ID?.trim();
+    if (!userPoolId || !usernameOrEmail) return;
+    try {
+      const client = new CognitoIdentityProviderClient({
+        region: process.env.AWS_REGION ?? "ap-south-1",
+      });
+      let targetUsername = usernameOrEmail;
+      if (usernameOrEmail.includes("@")) {
+        const listed = await client.send(
+          new ListUsersCommand({
+            UserPoolId: userPoolId,
+            Filter: `email = "${usernameOrEmail}"`,
+            Limit: 1,
+          }),
+        );
+        const found = listed.Users?.[0]?.Username;
+        if (!found) return;
+        targetUsername = found;
+      }
+      await client.send(
+        new AdminUpdateUserAttributesCommand({
+          UserPoolId: userPoolId,
+          Username: targetUsername,
+          UserAttributes: [{ Name: "custom:role", Value: role }],
+        }),
+      );
+    } catch {
+      // Best-effort sync (user may not have registered in Cognito yet when invited).
+    }
+  }
 
   private async requireAdmin(p: Principal) {
     if (!isPlatformAdmin(p))
@@ -117,6 +154,7 @@ export class MembershipService {
       m.version,
       parsed.data.reason,
     );
+    await this.syncCognitoRole(userId, m.role);
     await this.audit.append({
       eventId: crypto.randomUUID(),
       entityType: "MEMBERSHIP",
@@ -178,6 +216,7 @@ export class MembershipService {
       m.version,
       parsed.data.reason,
     );
+    await this.syncCognitoRole(userId, "DONOR");
     await this.audit.append({
       eventId: crypto.randomUUID(),
       entityType: "MEMBERSHIP",
@@ -189,5 +228,78 @@ export class MembershipService {
       details: { reason: parsed.data.reason },
     });
     return { orgId, userId, status: "REVOKED" };
+  }
+
+  async listMyInvitations(p: Principal) {
+    const ids = [...new Set([p.userId, ...(p.email ? [p.email] : [])])];
+    const lists = await Promise.all(
+      ids.map((id) => this.memberships.listByUser(id)),
+    );
+    const invited = lists.flat().filter((m) => m.status === "INVITED");
+    const unique = new Map<string, (typeof invited)[number]>();
+    for (const m of invited) unique.set(`${m.userId}#${m.orgId}`, m);
+    const results = await Promise.all(
+      [...unique.values()].map(async (m) => {
+        const org = await this.orgs.get(m.orgId);
+        return {
+          ...m,
+          orgName: org?.name ?? m.orgId,
+          orgType: org?.type,
+        };
+      }),
+    );
+    return results;
+  }
+
+  async acceptInvitation(p: Principal, orgId: string) {
+    const candidates = [
+      ...new Set([p.email, p.userId].filter(Boolean)),
+    ] as string[];
+    let match = null as Awaited<ReturnType<MembershipRepository["get"]>>;
+    let matchedUserId = "";
+    for (const id of candidates) {
+      const m = await this.memberships.get(id, orgId);
+      if (m) {
+        match = m;
+        matchedUserId = id;
+        break;
+      }
+    }
+    if (!match) {
+      throw new NotFoundError("Invitation not found for your account.");
+    }
+    if (match.status !== "INVITED") {
+      throw new ConflictError("Invitation is not in INVITED state.");
+    }
+    const org = await this.orgs.get(orgId);
+    if (!org || org.approvalStatus !== "APPROVED") {
+      throw new ConflictError("Organisation is not approved.");
+    }
+    await this.memberships.updateStatus(
+      matchedUserId,
+      orgId,
+      "ACTIVE",
+      match.version,
+      "Accepted by invited user",
+    );
+    await this.syncCognitoRole(p.email ?? p.userId, match.role);
+    await this.audit.append({
+      eventId: crypto.randomUUID(),
+      entityType: "MEMBERSHIP",
+      entityId: `${orgId}:${matchedUserId}`,
+      actorUserId: p.userId,
+      action: "MEMBERSHIP_ACCEPTED",
+      outcome: "SUCCESS",
+      createdAt: new Date().toISOString(),
+      details: { role: match.role },
+    });
+    return {
+      orgId,
+      userId: matchedUserId,
+      role: match.role,
+      status: "ACTIVE",
+      ...(match.centreId ? { centreId: match.centreId } : {}),
+      ...(match.shelterId ? { shelterId: match.shelterId } : {}),
+    };
   }
 }

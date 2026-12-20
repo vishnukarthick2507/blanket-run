@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   OrganisationCreateSchema,
   OrganisationReviewSchema,
@@ -31,12 +32,24 @@ export class OrganisationService {
         "Invalid organisation payload.",
         parsed.error.issues,
       );
-    // Only trusted administrators can create organisations
-    if (!(await hasActivePlatformAdminMembership(principal, this.memberships)))
-      throw new ForbiddenError("Platform administrator access required.");
-    const org = await this.orgs.create(parsed.data as Organisation);
+    const now = new Date().toISOString();
+    const orgRecord: Organisation = {
+      orgId: randomUUID(),
+      name: parsed.data.name,
+      type: parsed.data.type,
+      city: parsed.data.city,
+      contactEmail: parsed.data.contactEmail,
+      ...(parsed.data.description !== undefined
+        ? { description: parsed.data.description }
+        : {}),
+      approvalStatus: "PENDING",
+      createdAt: now,
+      updatedAt: now,
+      version: 1,
+    };
+    const org = await this.orgs.create(orgRecord);
     await this.audit.append({
-      eventId: crypto.randomUUID(),
+      eventId: randomUUID(),
       entityType: "ORGANISATION",
       entityId: org.orgId,
       actorUserId: principal.userId,

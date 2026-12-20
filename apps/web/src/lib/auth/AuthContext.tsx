@@ -58,11 +58,67 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const source = resolveDataSource();
 
   useEffect(() => {
+    let active = true;
     const stored = readStoredSession();
-    setSession(stored);
-    applyMockActor(stored);
-    setReady(true);
-  }, []);
+    if (source !== "api") {
+      setSession(stored);
+      applyMockActor(stored);
+      setReady(true);
+      return;
+    }
+
+    async function restoreApiSession() {
+      try {
+        let res = await fetch("/api/auth/session", { cache: "no-store" });
+        if (res.status === 401) {
+          res = await fetch("/api/auth/refresh", {
+            method: "POST",
+            cache: "no-store",
+          });
+        }
+        if (!res.ok) {
+          clearStoredSession();
+          if (active) setSession(null);
+          return;
+        }
+        const data = (await res.json()) as Partial<StoredSession> & {
+          ok?: boolean;
+        };
+        if (!data.ok || !data.userId || !data.email || !data.role) {
+          clearStoredSession();
+          if (active) setSession(null);
+          return;
+        }
+        const restored: StoredSession = {
+          token: "",
+          userId: data.userId,
+          name: data.name ?? data.email,
+          email: data.email,
+          role: data.role,
+          ...(data.orgId ? { orgId: data.orgId } : {}),
+          ...(data.centreId ? { centreId: data.centreId } : {}),
+          ...(data.centreName ? { centreName: data.centreName } : {}),
+          ...(data.shelterId ? { shelterId: data.shelterId } : {}),
+          ...(data.shelterName ? { shelterName: data.shelterName } : {}),
+          ...(data.expiresAt ? { expiresAt: data.expiresAt } : {}),
+        };
+        writeStoredSession(restored);
+        if (active) setSession(restored);
+      } catch {
+        // Network failure: keep stored session if present and unexpired, else clear.
+        if (active) {
+          setSession(stored);
+        }
+      } finally {
+        if (active) setReady(true);
+      }
+    }
+
+    void restoreApiSession();
+    return () => {
+      active = false;
+    };
+  }, [source]);
 
   const signIn = useCallback(
     async (email: string, password: string): Promise<StoredSession> => {

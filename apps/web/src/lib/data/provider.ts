@@ -91,6 +91,34 @@ export interface DataProvider {
   ): Promise<ShelterRequestDto>;
   getRequest(requestId: string): Promise<ShelterRequestDto>;
   approveRequest(requestId: string): Promise<ShelterRequestDto>;
+  rejectRequest(requestId: string, reason?: string): Promise<ShelterRequestDto>;
+  amendRequest(
+    requestId: string,
+    input: {
+      quantity?: number;
+      urgency?: "LOW" | "NORMAL" | "HIGH" | "URGENT";
+      notes?: string;
+      cancel?: boolean;
+      reason?: string;
+    },
+  ): Promise<{
+    request: ShelterRequestDto;
+    amendmentStatus: "APPLIED" | "PENDING_APPROVAL";
+  }>;
+  resolveAmendment(
+    requestId: string,
+    input: {
+      decision:
+        | "CONTINUE_ORIGINAL"
+        | "RETURN_EXCESS"
+        | "REASSIGN_EXCESS"
+        | "APPROVE_AMENDMENT";
+      notes?: string;
+    },
+  ): Promise<{
+    request: ShelterRequestDto;
+    decision: string;
+  }>;
   createAllocation(
     requestId: string,
     input: AllocationCreateInput,
@@ -129,6 +157,15 @@ export interface DataProvider {
   listAuditEvents(query?: AuditQuery): Promise<Paginated<AuditEvent>>;
 
   listOrganisations(): Promise<Paginated<Organisation>>;
+  listPublicOrganisations(query?: {
+    type?: string;
+    status?: string;
+  }): Promise<Paginated<Organisation>>;
+  listMyInvitations(): Promise<import("@/lib/types").InvitationRecord[]>;
+  acceptInvitation(
+    orgId: string,
+  ): Promise<{ orgId: string; role: string; status: string }>;
+  listNotifications(): Promise<import("@/lib/types").NotificationRecord[]>;
   reviewOrganisation(
     orgId: string,
     input: OrganisationReviewInput,

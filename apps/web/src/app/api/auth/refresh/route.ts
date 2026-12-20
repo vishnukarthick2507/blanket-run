@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { cognitoRefreshSession } from "@/lib/auth/cognito";
+import { fetchSessionScope } from "@/lib/auth/enrich-session";
 import type { StoredSession } from "@/lib/auth/storage";
 
 export async function POST() {
@@ -19,17 +20,18 @@ export async function POST() {
   };
   try {
     const session = await cognitoRefreshSession(current);
+    const scope = session.token ? await fetchSessionScope(session.token) : {};
     const response = NextResponse.json({
       ok: true,
       userId: session.userId,
-      name: session.name,
+      name: scope.name ?? session.name,
       email: session.email,
-      role: session.role,
-      orgId: session.orgId,
-      centreId: session.centreId,
-      centreName: session.centreName,
-      shelterId: session.shelterId,
-      shelterName: session.shelterName,
+      role: scope.role ?? session.role,
+      orgId: scope.orgId ?? session.orgId,
+      centreId: scope.centreId ?? session.centreId,
+      centreName: scope.centreName ?? session.centreName,
+      shelterId: scope.shelterId ?? session.shelterId,
+      shelterName: scope.shelterName ?? session.shelterName,
       expiresAt: session.expiresAt,
     });
     const cookieOpts = {

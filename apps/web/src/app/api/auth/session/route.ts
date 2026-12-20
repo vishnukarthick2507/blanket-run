@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { verifyIdToken } from "@/lib/auth/session-token";
+import { fetchSessionScope } from "@/lib/auth/enrich-session";
 
 export async function GET() {
   const cookieStore = await cookies();
@@ -11,13 +12,20 @@ export async function GET() {
 
   try {
     const payload = await verifyIdToken(idToken);
+    const scope = await fetchSessionScope(idToken);
 
     return NextResponse.json(
       {
         ok: true,
         userId: payload.userId,
+        name: scope.name ?? payload.name ?? payload.email ?? payload.userId,
         email: payload.email,
-        role: payload.role,
+        role: scope.role ?? payload.role,
+        ...(scope.orgId ? { orgId: scope.orgId } : {}),
+        ...(scope.centreId ? { centreId: scope.centreId } : {}),
+        ...(scope.centreName ? { centreName: scope.centreName } : {}),
+        ...(scope.shelterId ? { shelterId: scope.shelterId } : {}),
+        ...(scope.shelterName ? { shelterName: scope.shelterName } : {}),
         expiresAt: payload.expiresAt,
       },
       { headers: { "Cache-Control": "no-store" } },

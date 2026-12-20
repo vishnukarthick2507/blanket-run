@@ -12,6 +12,7 @@ function taskService(ctx: ReturnType<typeof getCtx>) {
     ctx.requests,
     ctx.audit,
     ctx.authorizer,
+    ctx.workflow,
   );
 }
 

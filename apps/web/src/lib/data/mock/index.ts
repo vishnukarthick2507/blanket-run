@@ -165,6 +165,21 @@ export function createMockProvider(): DataProvider {
     async approveRequest(requestId: string): Promise<ShelterRequest> {
       return mockStore.approveRequest(requestId);
     },
+    async rejectRequest(requestId: string): Promise<ShelterRequest> {
+      return mockStore.getRequest(requestId);
+    },
+    async amendRequest(requestId: string) {
+      return {
+        request: mockStore.getRequest(requestId),
+        amendmentStatus: "APPLIED" as const,
+      };
+    },
+    async resolveAmendment(requestId: string, input: { decision: string }) {
+      return {
+        request: mockStore.getRequest(requestId),
+        decision: input.decision,
+      };
+    },
     async createAllocation(
       requestId: string,
       input: AllocationCreateInput,
@@ -257,6 +272,18 @@ export function createMockProvider(): DataProvider {
 
     async listOrganisations(): Promise<Paginated<Organisation>> {
       return mockStore.listOrganisations();
+    },
+    async listPublicOrganisations(): Promise<Paginated<Organisation>> {
+      return mockStore.listOrganisations();
+    },
+    async listMyInvitations() {
+      return [];
+    },
+    async acceptInvitation(orgId: string) {
+      return { orgId, role: "DONOR", status: "ACTIVE" };
+    },
+    async listNotifications() {
+      return [];
     },
     async reviewOrganisation(
       orgId: string,
