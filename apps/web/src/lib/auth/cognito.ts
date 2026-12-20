@@ -165,6 +165,39 @@ export function sessionFromTokens(
   };
 }
 
+function mapCognitoError(
+  type: string | undefined,
+  message: string | undefined,
+  fallback: string,
+): string {
+  const errorType = (type ?? "").split("#").pop() ?? "";
+  switch (errorType) {
+    case "UsernameExistsException":
+      return "An account with this email already exists. Try signing in instead.";
+    case "UserNotConfirmedException":
+      return "Your account is not confirmed yet. Check your email for the verification code.";
+    case "NotAuthorizedException":
+      return "Email or password is not correct.";
+    case "InvalidPasswordException":
+      return message || "Password does not meet the requirements.";
+    case "CodeMismatchException":
+      return "The verification code is incorrect.";
+    case "ExpiredCodeException":
+      return "The verification code has expired. Request a new one.";
+    case "LimitExceededException":
+    case "TooManyRequestsException":
+      return "Too many attempts. Please try again later.";
+    case "UserNotFoundException":
+      return "Email or password is not correct.";
+    case "InvalidParameterException":
+      return message || "Invalid input. Check your details and try again.";
+    case "NetworkError":
+      return "Could not reach the sign-in service. Check your connection and try again.";
+    default:
+      return message || fallback;
+  }
+}
+
 async function cognitoRequest(
   config: CognitoConfig,
   target: string,
@@ -210,10 +243,27 @@ async function cognitoRequest(
     }
   }
   if (!response.ok) {
-    // Do not reveal whether the email exists.
+    const cognitoType =
+      typeof parsed.__type === "string" ? parsed.__type : undefined;
+    const cognitoMessage =
+      typeof parsed.message === "string" ? parsed.message : undefined;
+    const mapped = mapCognitoError(cognitoType, cognitoMessage, errorMessage);
+    // During sign-in, hide user-existence details but still surface
+    // account-status problems (unconfirmed, disabled) and rate limiting.
+    const isSignIn = target === "InitiateAuth";
+    let message = mapped;
+    if (isSignIn) {
+      const errorType = (cognitoType ?? "").split("#").pop() ?? "";
+      if (
+        errorType === "UserNotFoundException" ||
+        errorType === "NotAuthorizedException"
+      ) {
+        message = "Email or password is not correct.";
+      }
+    }
     throw new ApiError({
       code: "UNAUTHENTICATED",
-      message: errorMessage,
+      message,
       status: response.status === 429 ? 429 : 401,
     });
   }

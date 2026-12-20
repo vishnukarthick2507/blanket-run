@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { getErrorMessage, getFieldErrors } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/AuthContext";
-import { cognitoConfirmSignUp, cognitoSignUp, isCognitoConfigured } from "@/lib/auth/cognito";
+import { cognitoConfirmSignUp, cognitoResendConfirmationCode, cognitoSignUp, isCognitoConfigured } from "@/lib/auth/cognito";
 import { ROLE_HOME } from "@/lib/domain/status";
 
 type FieldErrors = Partial<Record<"name" | "email" | "password" | "code", string>>;
@@ -23,6 +23,8 @@ export function RegisterForm() {
   const [phase, setPhase] = useState<"register" | "confirm">("register");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resent, setResent] = useState(false);
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -38,8 +40,15 @@ export function RegisterForm() {
       await cognitoSignUp(email.trim(), password, name.trim(), "DONOR");
       setPhase("confirm");
     } catch (err) {
+      const message = getErrorMessage(err);
+      // If the account already exists but is unconfirmed, switch to the
+      // confirmation phase so the user can enter or resend the code.
+      if (message.toLowerCase().includes("already exists")) {
+        setPhase("confirm");
+        return;
+      }
       const fieldErrors = getFieldErrors(err);
-      setErrors({ ...fieldErrors, email: fieldErrors.email ?? getErrorMessage(err) });
+      setErrors({ ...fieldErrors, email: fieldErrors.email ?? message });
     } finally {
       setBusy(false);
     }
@@ -72,9 +81,31 @@ export function RegisterForm() {
         <Button type="submit" className="w-full" disabled={busy}>
           {busy ? "Verifying…" : "Verify email and continue"}
         </Button>
-        <button type="button" onClick={() => { setPhase("register"); setConfirmationCode(""); setErrors({}); }} className="w-full text-sm font-medium text-forest-700 underline underline-offset-4">
-          Back to account details
-        </button>
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <button
+            type="button"
+            disabled={resending}
+            onClick={async () => {
+              setResending(true);
+              setResent(false);
+              try {
+                await cognitoResendConfirmationCode(email.trim());
+                setResent(true);
+              } catch (err) {
+                setErrors({ code: getErrorMessage(err) });
+              } finally {
+                setResending(false);
+              }
+            }}
+            className="font-medium text-forest-700 underline underline-offset-4 disabled:opacity-50"
+          >
+            {resending ? "Sending…" : "Resend code"}
+          </button>
+          <button type="button" onClick={() => { setPhase("register"); setConfirmationCode(""); setErrors({}); setResent(false); }} className="font-medium text-forest-700 underline underline-offset-4">
+            Back to account details
+          </button>
+        </div>
+        {resent ? <Alert tone="success" title="Code sent">A new verification code has been sent to {email}.</Alert> : null}
       </form>
     );
   }
