@@ -136,6 +136,9 @@ export default function HomePage() {
                 <ButtonLink href="/how-it-works" variant="secondary" size="lg">
                   See how it works
                 </ButtonLink>
+                <ButtonLink href="/login?demo=DONOR" variant="secondary" size="lg">
+                  Explore Demo
+                </ButtonLink>
               </div>
               <p className="mt-6 text-sm text-ink-500">
                 Already have an account?{" "}

@@ -197,9 +197,9 @@ export function DashboardShell({
             <div className="flex items-center gap-2 border-t border-amber-brand-200 bg-amber-brand-50 px-4 py-2 text-xs text-amber-brand-600 sm:px-6 lg:px-10">
               <Info aria-hidden className="size-3.5 shrink-0" />
               <p>
-                <span className="font-semibold">Demo data.</span> This area uses
-                labelled development data only. No real donations, centres, or
-                shelters are connected.
+                <span className="font-semibold">DEMO MODE — Synthetic Data.</span>{" "}
+                This area uses labelled development data only. No real donations,
+                centres, or shelters are connected.
               </p>
             </div>
           ) : null}
