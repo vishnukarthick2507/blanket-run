@@ -137,10 +137,10 @@ async function main() {
       TableName: STAGING_TABLE_NAME,
       Item: {
         PK: `USER#${userId}`,
-        SK: "MEMBERSHIP#PLATFORM",
+        SK: "ORG#PLATFORM",
         entityType: "MEMBERSHIP",
         GSI2PK: "ORG#PLATFORM",
-        GSI2SK: `MEMBER#${userId}`,
+        GSI2SK: `MEMBERSHIP#${now}#${userId}`,
         userId,
         orgId: "PLATFORM",
         role: "PLATFORM_ADMIN",

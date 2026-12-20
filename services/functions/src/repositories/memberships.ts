@@ -11,7 +11,7 @@ export type MembershipStatus = "ACTIVE" | "INVITED" | "SUSPENDED" | "REVOKED";
 export interface Membership {
   userId: string;
   orgId: string;
-  role: "NGO_ADMIN" | "CENTRE_STAFF" | "SHELTER_STAFF";
+  role: "PLATFORM_ADMIN" | "NGO_ADMIN" | "CENTRE_STAFF" | "SHELTER_STAFF";
   status: MembershipStatus;
   centreId?: string;
   shelterId?: string;
