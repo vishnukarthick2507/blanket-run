@@ -28,6 +28,7 @@ interface AuthContextValue {
   ready: boolean;
   source: DataSource;
   signIn: (email: string, password: string) => Promise<StoredSession>;
+  enterDemoRole: (role: StoredSession["role"]) => Promise<StoredSession>;
   signOut: () => Promise<void>;
 }
 
@@ -219,9 +220,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(null);
   }, [source]);
 
+  const enterDemoRole = useCallback(
+    async (role: StoredSession["role"]): Promise<StoredSession> => {
+      const res = await fetch("/api/auth/demo-role", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ role }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as {
+          message?: string;
+        };
+        throw new ApiError({
+          code: "UNAUTHENTICATED",
+          message: data.message ?? "Demo role selection failed.",
+          status: res.status,
+        });
+      }
+      const data = (await res.json()) as StoredSession;
+      const next: StoredSession = {
+        token: "",
+        userId: data.userId,
+        name: data.name,
+        email: data.email,
+        role: data.role,
+        ...(data.orgId ? { orgId: data.orgId } : {}),
+        ...(data.centreId ? { centreId: data.centreId } : {}),
+        ...(data.centreName ? { centreName: data.centreName } : {}),
+        ...(data.shelterId ? { shelterId: data.shelterId } : {}),
+        ...(data.shelterName ? { shelterName: data.shelterName } : {}),
+        ...(data.expiresAt ? { expiresAt: data.expiresAt } : {}),
+      };
+      writeStoredSession(next);
+      applyMockActor(next);
+      setSession(next);
+      return next;
+    },
+    [source],
+  );
+
   const value = useMemo<AuthContextValue>(
-    () => ({ session, ready, source, signIn, signOut }),
-    [session, ready, source, signIn, signOut],
+    () => ({ session, ready, source, signIn, enterDemoRole, signOut }),
+    [session, ready, source, signIn, enterDemoRole, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

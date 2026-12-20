@@ -9,6 +9,7 @@ import { NotificationsPopover } from "@/components/layout/NotificationsPopover";
 import { PendingInvitationsBanner } from "@/components/auth/PendingInvitationsBanner";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { ROLE_HOME } from "@/lib/domain/status";
 import { ROLE_LABELS } from "@/lib/domain/status";
 import {
   AREA_META,
@@ -36,7 +37,7 @@ export function DashboardShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { session, source, signOut } = useAuth();
+  const { session, source, signOut, enterDemoRole } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const meta = AREA_META[area];
   const nav = AREA_NAV[area];
@@ -47,7 +48,17 @@ export function DashboardShell({
 
   const handleSignOut = async () => {
     await signOut();
-    router.push("/login");
+    router.push("/");
+  };
+
+  const handleSwitchRole = async (role: string) => {
+    try {
+      const session = await enterDemoRole(role as any);
+      router.push(ROLE_HOME[session.role]);
+    } catch {
+      // Fallback to landing page.
+      router.push("/");
+    }
   };
 
   const sidebar = (
@@ -176,6 +187,13 @@ export function DashboardShell({
             </div>
             {session ? (
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => router.push("/")}
+                  className="hidden items-center gap-1 rounded-full border border-cream-300 bg-white px-3 py-2 text-xs font-semibold text-forest-800 hover:bg-cream-100 sm:inline-flex"
+                >
+                  Back to role selection
+                </button>
                 <NotificationsPopover />
                 <StatusBadge
                   label={ROLE_LABELS[session.role]}
@@ -197,9 +215,11 @@ export function DashboardShell({
             <div className="flex items-center gap-2 border-t border-amber-brand-200 bg-amber-brand-50 px-4 py-2 text-xs text-amber-brand-600 sm:px-6 lg:px-10">
               <Info aria-hidden className="size-3.5 shrink-0" />
               <p>
-                <span className="font-semibold">DEMO MODE — Synthetic Data.</span>{" "}
-                This area uses labelled development data only. No real donations,
-                centres, or shelters are connected.
+                <span className="font-semibold">
+                  DEMO MODE — Synthetic Data.
+                </span>{" "}
+                This area uses labelled development data only. No real
+                donations, centres, or shelters are connected.
               </p>
             </div>
           ) : null}

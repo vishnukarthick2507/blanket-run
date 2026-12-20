@@ -28,20 +28,22 @@ export function LoginForm() {
   const searchParams = useSearchParams();
   const nextParam = safeNext(searchParams.get("next"));
   const demoRole = searchParams.get("demo");
-  const { session, ready, source, signIn } = useAuth();
+  const { session, ready, source, signIn, enterDemoRole } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const mutation = useMutation();
 
   useEffect(() => {
-    if (demoRole) {
+    if (demoRole && source === "mock") {
       const account = DEMO_ACCOUNT_SAFE.find((a) => a.role === demoRole);
       if (account) {
-        setEmail(account.email);
+        void enterDemoRole(account.role)
+          .then((s) => router.replace(nextParam ?? ROLE_HOME[s.role]))
+          .catch(() => {});
       }
     }
-  }, [demoRole]);
+  }, [demoRole, source, enterDemoRole, nextParam, router]);
 
   useEffect(() => {
     if (ready && session) {
