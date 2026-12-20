@@ -296,6 +296,39 @@ describe("Session expiry and refresh", () => {
       }),
     ).rejects.toMatchObject({ status: 401 });
   });
+
+  it("refreshes a cookie-only session without a known user id", async () => {
+    const current: StoredSession = {
+      token: "",
+      userId: "",
+      name: "",
+      email: "",
+      role: "DONOR",
+      refreshToken: "refresh-1",
+    };
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({
+        AuthenticationResult: {
+          IdToken: token({
+            sub: "sub-1",
+            email: "donor@example.test",
+            name: "Asha",
+            "custom:role": "DONOR",
+          }),
+          AccessToken: "access-2",
+          ExpiresIn: 3600,
+        },
+      }),
+    );
+    const refreshed = await cognitoRefreshSession(current, {
+      env,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      now: () => 10_000,
+    });
+    expect(refreshed.userId).toBe("sub-1");
+    expect(refreshed.role).toBe("DONOR");
+    expect(refreshed.accessToken).toBe("access-2");
+  });
 });
 
 describe("Role restrictions", () => {

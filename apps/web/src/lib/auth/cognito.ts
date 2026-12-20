@@ -304,7 +304,7 @@ export async function cognitoRefreshSession(
     },
     options.now ? options.now() : Date.now(),
   );
-  if (refreshed.userId !== current.userId) {
+  if (current.userId && refreshed.userId !== current.userId) {
     throw new ApiError({
       code: "UNAUTHENTICATED",
       message: "Session refresh returned a different account. Sign in again.",
