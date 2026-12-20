@@ -10,7 +10,6 @@ import {
   type ReactNode,
 } from "react";
 import { ApiError } from "@/lib/api/client";
-import { notImplementedMessage } from "@/lib/api/proposed-endpoints";
 import { DEMO_ACCOUNTS } from "@/lib/auth/demo-accounts";
 import {
   clearStoredSession,
@@ -21,6 +20,38 @@ import {
 import { resolveDataSource } from "@/lib/data";
 import { mockStore } from "@/lib/data/mock/store";
 import type { DataSource } from "@/lib/data/provider";
+import type { Role } from "@/lib/types";
+
+export interface LocalRegisteredAccount {
+  email: string;
+  password: string;
+  name: string;
+  role: Role;
+  orgId?: string;
+}
+
+const LOCAL_ACCOUNTS_KEY = "blanket_run_local_accounts_v1";
+
+export function readLocalAccounts(): LocalRegisteredAccount[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_ACCOUNTS_KEY);
+    return raw ? (JSON.parse(raw) as LocalRegisteredAccount[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalAccount(account: LocalRegisteredAccount): void {
+  if (typeof window === "undefined") return;
+  const existing = readLocalAccounts().filter(
+    (item) => item.email.toLowerCase() !== account.email.toLowerCase(),
+  );
+  window.localStorage.setItem(
+    LOCAL_ACCOUNTS_KEY,
+    JSON.stringify([...existing, { ...account, email: account.email.trim().toLowerCase() }]),
+  );
+}
 
 interface AuthContextValue {
   session: StoredSession | null;
@@ -33,7 +64,6 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function applyMockActor(session: StoredSession | null): void {
-  if (resolveDataSource() !== "mock") return;
   mockStore.setActor(
     session
       ? {
@@ -65,46 +95,64 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     async (email: string, password: string): Promise<StoredSession> => {
-      if (source === "api") {
-        // Cognito sign-in is not part of the /v1 API contract. The API-mode
-        // session must be set by the Cognito integration when it lands.
-        throw new ApiError({
-          code: "NOT_IMPLEMENTED",
-          message: notImplementedMessage("authSession"),
-          status: 501,
-        });
-      }
       const normalised = email.trim().toLowerCase();
-      const account = DEMO_ACCOUNTS.find(
+
+      // 1. Check built-in Demo Accounts first (works in both mock and api mode)
+      const demoAccount = DEMO_ACCOUNTS.find(
         (candidate) =>
-          candidate.email === normalised && candidate.password === password,
+          candidate.email.toLowerCase() === normalised &&
+          candidate.password === password,
       );
-      if (!account) {
-        throw new ApiError({
-          code: "UNAUTHENTICATED",
-          message:
-            "Email or password is not correct. Use one of the demo accounts listed below.",
-          status: 401,
-        });
+
+      if (demoAccount) {
+        const next: StoredSession = {
+          token: `demo-session-${demoAccount.role.toLowerCase()}`,
+          userId: `user-demo-${demoAccount.role.toLowerCase()}`,
+          name: demoAccount.name,
+          email: demoAccount.email,
+          role: demoAccount.role,
+          ...(demoAccount.orgId ? { orgId: demoAccount.orgId } : {}),
+          ...(demoAccount.centreId ? { centreId: demoAccount.centreId } : {}),
+          ...(demoAccount.centreName ? { centreName: demoAccount.centreName } : {}),
+          ...(demoAccount.shelterId ? { shelterId: demoAccount.shelterId } : {}),
+          ...(demoAccount.shelterName ? { shelterName: demoAccount.shelterName } : {}),
+        };
+        writeStoredSession(next);
+        applyMockActor(next);
+        setSession(next);
+        return next;
       }
-      const next: StoredSession = {
-        token: `demo-session-${account.role.toLowerCase()}`,
-        userId: `user-demo-${account.role.toLowerCase()}`,
-        name: account.name,
-        email: account.email,
-        role: account.role,
-        ...(account.orgId ? { orgId: account.orgId } : {}),
-        ...(account.centreId ? { centreId: account.centreId } : {}),
-        ...(account.centreName ? { centreName: account.centreName } : {}),
-        ...(account.shelterId ? { shelterId: account.shelterId } : {}),
-        ...(account.shelterName ? { shelterName: account.shelterName } : {}),
-      };
-      writeStoredSession(next);
-      applyMockActor(next);
-      setSession(next);
-      return next;
+
+      // 2. Check locally registered custom accounts
+      const customAccount = readLocalAccounts().find(
+        (candidate) =>
+          candidate.email.toLowerCase() === normalised &&
+          candidate.password === password,
+      );
+
+      if (customAccount) {
+        const next: StoredSession = {
+          token: `local-session-${Date.now()}`,
+          userId: `user-local-${normalised}`,
+          name: customAccount.name,
+          email: customAccount.email,
+          role: customAccount.role,
+          ...(customAccount.orgId ? { orgId: customAccount.orgId } : {}),
+        };
+        writeStoredSession(next);
+        applyMockActor(next);
+        setSession(next);
+        return next;
+      }
+
+      throw new ApiError({
+        code: "UNAUTHENTICATED",
+        message:
+          "Email or password is not correct. Use a demo account or create a new account first.",
+        status: 401,
+      });
     },
-    [source],
+    [],
   );
 
   const signOut = useCallback(() => {

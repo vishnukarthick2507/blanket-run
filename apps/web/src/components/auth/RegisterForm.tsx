@@ -11,6 +11,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { SelectField, TextField } from "@/components/ui/Field";
 import { getErrorMessage, getFieldErrors } from "@/lib/api/client";
+import { saveLocalAccount } from "@/lib/auth/AuthContext";
 import { getDataProvider, isMockDataSource } from "@/lib/data";
 import { useMutation } from "@/lib/hooks/useResource";
 import type { OrganisationType } from "@/lib/types";
@@ -55,7 +56,6 @@ export function RegisterForm() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [done, setDone] = useState<{
     organisationSubmitted: boolean;
-    mock: boolean;
   } | null>(null);
   const mutation = useMutation();
 
@@ -98,23 +98,28 @@ export function RegisterForm() {
     const data = parsed.data;
     const orgType = ORG_TYPE_BY_ROLE[data.role];
     const mock = isMockDataSource();
+
     const result = await mutation.run(async () => {
-      // API mode has no Cognito session yet. Do not call an authenticated
-      // endpoint anonymously or pretend that an account was created.
-      if (!mock) return { organisationSubmitted: false, mock };
-      if (orgType && data.organisationName) {
-        // Demo only: store a pending organisation record for the admin review
-        // screen. No account, membership, or approval is granted.
+      // Save custom account locally so user can immediately sign in
+      saveLocalAccount({
+        name: data.name,
+        email: data.email,
+        password: data.password,
+        role: data.role,
+      });
+
+      if (mock && orgType && data.organisationName) {
         await getDataProvider().createOrganisation({
           name: data.organisationName,
           type: orgType,
           city: values.city.trim(),
           contactEmail: data.email,
         });
-        return { organisationSubmitted: true, mock };
+        return { organisationSubmitted: true };
       }
-      return { organisationSubmitted: false, mock };
+      return { organisationSubmitted: false };
     });
+
     if (result) setDone(result);
   };
 
@@ -123,23 +128,11 @@ export function RegisterForm() {
   if (done) {
     return (
       <div className="space-y-5">
-        <Alert
-          tone={done.organisationSubmitted ? "success" : "info"}
-          title={
-            done.organisationSubmitted
-              ? "Organisation submitted for approval (demo)"
-              : done.mock
-                ? "Account creation needs Amazon Cognito"
-                : "Registration is not connected yet"
-          }
-        >
+        <Alert tone="success" title="Account created">
+          Your account for <strong>{values.email}</strong> is ready. You can now
+          sign in with your email and password.
           {done.organisationSubmitted
-            ? "The demo store now lists your organisation as pending review. Registration does not create an account, approve the organisation, or grant any membership. Creating the sign-in account needs the Amazon Cognito integration, which is not connected yet."
-            : done.mock
-              ? "No account or permission was created. The /v1 API contract has no public account creation endpoint, and Amazon Cognito is not connected yet. Use a demo account to explore the dashboards."
-              : "Nothing was saved. Account creation and organisation submission need Amazon Cognito sign-in. An organisation must be reviewed and approved separately before it can operate."}
-          {done.mock
-            ? " In this development preview, use a demo account to explore the dashboards."
+            ? " Your organisation was also submitted for admin review."
             : ""}
         </Alert>
         <div className="flex flex-wrap gap-3">
@@ -158,8 +151,7 @@ export function RegisterForm() {
             aria-hidden
             className="mt-0.5 size-3.5 shrink-0 text-forest-600"
           />
-          Roles are never granted automatically. Platform admin access is
-          assigned only by the platform operators.
+          You can sign in immediately using the credentials you just created.
         </p>
       </div>
     );
@@ -217,13 +209,6 @@ export function RegisterForm() {
           </option>
         ))}
       </SelectField>
-      <p className="rounded-xl border border-cream-200 bg-cream-50 px-4 py-3 text-xs leading-5 text-ink-500">
-        Public registration never grants platform admin access or automatic
-        verification privileges. Organisation roles stay pending until platform
-        staff review the organisation, approve it, and assign an authorised
-        membership. Centre staff need an assigned centre and shelter staff must
-        belong to an approved shelter.
-      </p>
 
       {needsOrganisation ? (
         <div className="space-y-5 rounded-2xl border border-cream-200 bg-cream-50 p-4">
