@@ -83,7 +83,15 @@ describe("Staging API Gateway", () => {
     const routeKeys = routes
       .map(([, route]) => route.Properties.RouteKey)
       .sort();
-    assert.deepEqual(routeKeys, ["ANY /{proxy+}", "GET /v1/health"]);
+    assert.deepEqual(routeKeys, [
+      "DELETE /{proxy+}",
+      "GET /v1/health",
+      "GET /{proxy+}",
+      "OPTIONS /{proxy+}",
+      "PATCH /{proxy+}",
+      "POST /{proxy+}",
+      "PUT /{proxy+}",
+    ]);
     for (const [, route] of routes) {
       assert.deepEqual(route.Properties.Target, {
         "Fn::Join": ["", ["integrations/", { Ref: integrationId }]],
@@ -101,17 +109,32 @@ describe("Staging API Gateway", () => {
   });
 
   it("requires the Cognito JWT authorizer on all other API routes", () => {
-    const [, proxyRoute] = findResourceBy(
-      "AWS::ApiGatewayV2::Route",
-      (resource) => resource.Properties.RouteKey === "ANY /{proxy+}",
+    const proxyRoutes = resourcesOfType("AWS::ApiGatewayV2::Route").filter(
+      ([, resource]) => resource.Properties.RouteKey.endsWith(" /{proxy+}"),
     );
-    assert.equal(proxyRoute.Properties.AuthorizationType, "JWT");
-    assert.ok(proxyRoute.Properties.AuthorizerId?.Ref);
+    const protectedRoutes = proxyRoutes.filter(
+      ([, resource]) => resource.Properties.RouteKey !== "OPTIONS /{proxy+}",
+    );
+    assert.equal(protectedRoutes.length, 5);
+    assert.deepEqual(
+      protectedRoutes.map(([, r]) => r.Properties.RouteKey).sort(),
+      [
+        "DELETE /{proxy+}",
+        "GET /{proxy+}",
+        "PATCH /{proxy+}",
+        "POST /{proxy+}",
+        "PUT /{proxy+}",
+      ],
+    );
 
     const [authorizerId, authorizer] = singleOfType(
       "AWS::ApiGatewayV2::Authorizer",
     );
-    assert.equal(proxyRoute.Properties.AuthorizerId.Ref, authorizerId);
+    for (const [, proxyRoute] of protectedRoutes) {
+      assert.equal(proxyRoute.Properties.AuthorizationType, "JWT");
+      assert.ok(proxyRoute.Properties.AuthorizerId?.Ref);
+      assert.equal(proxyRoute.Properties.AuthorizerId.Ref, authorizerId);
+    }
     assert.equal(authorizer.Properties.AuthorizerType, "JWT");
     assert.deepEqual(authorizer.Properties.IdentitySource, [
       "$request.header.Authorization",
@@ -126,6 +149,15 @@ describe("Staging API Gateway", () => {
     assert.deepEqual(authorizer.Properties.JwtConfiguration.Audience, [
       { Ref: clientId },
     ]);
+  });
+
+  it("keeps OPTIONS preflight routes public for the Lambda CORS handler", () => {
+    const [, optionsRoute] = findResourceBy(
+      "AWS::ApiGatewayV2::Route",
+      (resource) => resource.Properties.RouteKey === "OPTIONS /{proxy+}",
+    );
+    assert.equal(optionsRoute.Properties.AuthorizationType, "NONE");
+    assert.equal(optionsRoute.Properties.AuthorizerId, undefined);
   });
 
   it("configures staging CORS from allowedOrigins", () => {

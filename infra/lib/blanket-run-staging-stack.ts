@@ -369,12 +369,26 @@ export class BlanketRunStagingStack extends Stack {
     });
 
     // All other API paths go through the application router with JWT auth at
-    // the gateway and backend authorization inside each handler.
+    // the gateway and backend authorization inside each handler. OPTIONS is
+    // registered separately without the JWT authorizer so CORS preflight
+    // reaches the Lambda handler and returns 204.
     this.api.addRoutes({
       path: "/{proxy+}",
-      methods: [apigwv2.HttpMethod.ANY],
+      methods: [
+        apigwv2.HttpMethod.GET,
+        apigwv2.HttpMethod.POST,
+        apigwv2.HttpMethod.PUT,
+        apigwv2.HttpMethod.PATCH,
+        apigwv2.HttpMethod.DELETE,
+      ],
       integration: apiIntegration,
       authorizer,
+    });
+    this.api.addRoutes({
+      path: "/{proxy+}",
+      methods: [apigwv2.HttpMethod.OPTIONS],
+      integration: apiIntegration,
+      authorizer: new apigwv2.HttpNoneAuthorizer(),
     });
 
     // ==================== Logs ====================
