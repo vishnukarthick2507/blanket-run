@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Alert } from "@/components/ui/Alert";
@@ -8,81 +8,54 @@ import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { getErrorMessage, getFieldErrors } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/AuthContext";
-import {
-  cognitoConfirmSignUp,
-  cognitoSignUp,
-  isCognitoConfigured,
-} from "@/lib/auth/cognito";
-import { DEMO_ACCOUNT_SAFE } from "@/lib/auth/demo-accounts";
+import { cognitoConfirmSignUp, cognitoSignUp, isCognitoConfigured } from "@/lib/auth/cognito";
 import { ROLE_HOME } from "@/lib/domain/status";
-import { ROLE_LABELS } from "@/lib/domain/status";
-import type { Role } from "@/lib/types";
 
 type FieldErrors = Partial<Record<"name" | "email" | "password" | "code", string>>;
 
 export function RegisterForm() {
   const { signIn } = useAuth();
   const router = useRouter();
-
-  const [values, setValues] = useState({
-    name: "",
-    email: "",
-    password: "",
-  });
-  const [errors, setErrors] = useState<FieldErrors>({});
-  const [phase, setPhase] = useState<"register" | "confirm">("register");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [confirmationCode, setConfirmationCode] = useState("");
-  const [registeredEmail, setRegisteredEmail] = useState("");
+  const [phase, setPhase] = useState<"register" | "confirm">("register");
+  const [errors, setErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
 
-  const update = <K extends keyof typeof values>(
-    field: K,
-    value: (typeof values)[K],
-  ) => {
-    setValues((cur) => ({ ...cur, [field]: value }));
-    setErrors((cur) => ({ ...cur, [field]: undefined }));
-  };
-
-  const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrors({});
     if (!isCognitoConfigured()) {
-      setErrors({ email: "Cognito is not configured for this environment." });
+      setErrors({ email: "Account registration is not configured right now." });
       return;
     }
-
     setBusy(true);
     try {
-      await cognitoSignUp(values.email, values.password, values.name, "DONOR");
+      // Public self-registration always creates a Donor account.
+      // Staff roles remain invitation/admin controlled on the backend.
+      await cognitoSignUp(email.trim(), password, name.trim(), "DONOR");
       setPhase("confirm");
-      setRegisteredEmail(values.email);
     } catch (err) {
       const fieldErrors = getFieldErrors(err);
-      setErrors({
-        ...fieldErrors,
-        email: fieldErrors.email ?? getErrorMessage(err),
-      });
+      setErrors({ ...fieldErrors, email: fieldErrors.email ?? getErrorMessage(err) });
     } finally {
       setBusy(false);
     }
   };
 
-  const onConfirm = async (event: React.FormEvent<HTMLFormElement>) => {
+  const onConfirm = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrors({});
     setBusy(true);
     try {
-      await cognitoConfirmSignUp(registeredEmail, confirmationCode, {
-        requestedRole: "DONOR",
-      });
-      const session = await signIn(registeredEmail, values.password);
+      await cognitoConfirmSignUp(email.trim(), confirmationCode, { requestedRole: "DONOR" });
+      const session = await signIn(email.trim(), password);
       router.replace(ROLE_HOME[session.role]);
     } catch (err) {
       const fieldErrors = getFieldErrors(err);
-      setErrors({
-        ...fieldErrors,
-        code: fieldErrors.code ?? getErrorMessage(err),
-      });
+      setErrors({ ...fieldErrors, code: fieldErrors.code ?? getErrorMessage(err) });
     } finally {
       setBusy(false);
     }
@@ -91,118 +64,43 @@ export function RegisterForm() {
   if (phase === "confirm") {
     return (
       <form onSubmit={onConfirm} noValidate className="space-y-5">
-        <Alert tone="info" title="Confirm your email">
-          A confirmation code has been sent to {registeredEmail}. Enter it below
-          to activate your account.
+        <Alert tone="info" title="Verify your email">
+          Enter the confirmation code sent to {email} to activate your account.
         </Alert>
-        {errors.code ? (
-          <Alert tone="error" title="Confirmation failed">
-            {errors.code}
-          </Alert>
-        ) : null}
-        <TextField
-          label="Confirmation code"
-          name="code"
-          type="text"
-          required
-          value={confirmationCode}
-          onChange={(e) => setConfirmationCode(e.target.value)}
-          error={errors.code}
-        />
-        <Button type="submit" disabled={busy}>
-          {busy ? "Confirming…" : "Confirm and sign in"}
+        <TextField label="Email confirmation code" name="code" type="text" autoComplete="one-time-code" required value={confirmationCode} onChange={(event) => setConfirmationCode(event.target.value)} error={errors.code} />
+        {errors.code ? <Alert tone="error" title="Could not verify email">{errors.code}</Alert> : null}
+        <Button type="submit" className="w-full" disabled={busy}>
+          {busy ? "Verifying…" : "Verify email and continue"}
         </Button>
+        <button type="button" onClick={() => { setPhase("register"); setConfirmationCode(""); setErrors({}); }} className="w-full text-sm font-medium text-forest-700 underline underline-offset-4">
+          Back to account details
+        </button>
       </form>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <form onSubmit={onSubmit} noValidate className="space-y-5">
-        <TextField
-          label="Full name"
-          name="name"
-          required
-          value={values.name}
-          onChange={(e) => update("name", e.target.value)}
-          error={errors.name}
-        />
-        <TextField
-          label="Email address"
-          name="email"
-          type="email"
-          required
-          value={values.email}
-          onChange={(e) => update("email", e.target.value)}
-          error={errors.email}
-        />
-        <TextField
-          label="Password"
-          name="password"
-          type="password"
-          required
-          value={values.password}
-          onChange={(e) => update("password", e.target.value)}
-          error={errors.password}
-        />
-
-        <Button type="submit" disabled={busy}>
+        {Object.values(errors).some(Boolean) ? (
+          <Alert tone="error" title="Could not create account">
+            {Object.values(errors).filter(Boolean).join(" ")}
+          </Alert>
+        ) : null}
+        <TextField label="Full name" name="name" autoComplete="name" required value={name} onChange={(event) => setName(event.target.value)} error={errors.name} />
+        <TextField label="Email address" name="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} error={errors.email} />
+        <TextField label="Password" name="password" type="password" autoComplete="new-password" required value={password} onChange={(event) => setPassword(event.target.value)} error={errors.password} />
+        <p className="text-xs leading-5 text-ink-500">
+          New public accounts start with Donor access. Staff access is provided separately by invitation.
+        </p>
+        <Button type="submit" className="w-full" disabled={busy}>
           {busy ? "Creating account…" : "Create account"}
         </Button>
       </form>
-
       <p className="text-center text-sm text-ink-500">
         Already have an account?{" "}
-        <Link
-          href="/login"
-          className="font-semibold text-forest-700 underline decoration-forest-200 underline-offset-4 hover:text-forest-900"
-        >
-          Sign in
-        </Link>
+        <Link href="/login" className="font-semibold text-forest-700 underline underline-offset-4">Sign in</Link>
       </p>
-
-      <section
-        aria-label="Explore Demo Accounts"
-        className="rounded-2xl border border-dashed border-amber-brand-300 bg-amber-brand-50/60 p-4"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-forest-900">
-            Explore Demo Accounts
-          </h2>
-          <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-brand-600">
-            Demo only
-          </span>
-        </div>
-        <p className="mt-1 text-xs leading-5 text-ink-500">
-          Try the application with pre-seeded demo data. Demo accounts use
-          synthetic records and are resettable.
-        </p>
-        <ul className="mt-3 space-y-1.5">
-          {DEMO_ACCOUNT_SAFE.map((account) => (
-            <li key={account.email}>
-              <button
-                type="button"
-                onClick={() => {
-                  router.push(`/login?demo=${account.role}`);
-                }}
-                className="flex w-full items-center justify-between gap-3 rounded-xl border border-transparent bg-white/80 px-3 py-2.5 text-left transition-colors hover:border-amber-brand-300 hover:bg-white"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-forest-900">
-                    Try {ROLE_LABELS[account.role]} Demo
-                  </span>
-                  <span className="block truncate text-xs text-ink-500">
-                    {account.description}
-                  </span>
-                </span>
-                <span className="shrink-0 text-xs font-semibold text-amber-brand-600">
-                  Try Demo
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
     </div>
   );
 }
